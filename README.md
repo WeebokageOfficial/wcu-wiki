@@ -1,0 +1,108 @@
+# WCU Wiki
+
+Single-page Wiki für `wcu.weebokage.com` mit Supabase PostgreSQL, Storage und Google Auth. Keine Build-Pipeline und keine generierten HTML-Seiten pro Artikel. Die Oberfläche bleibt deutsch, bestehende Lore-Texte bleiben erhalten.
+
+## Einrichtung
+
+1. Den Inhalt von [`supabase/schema.sql`](supabase/schema.sql) im [SQL Editor des Projekts](https://supabase.com/dashboard/project/rdngnlxqphidchfhhgrb/sql/new) ausführen. Die Migration ist wiederholbar und erstellt:
+   - `public.wiki_entries` mit typisierten Spalten, JSONB-Infobox/Abschnitten, Indizes, Validierungen und automatischem `updated_at`.
+   - Den öffentlichen Storage-Bucket `wcu-images` (6 MB pro Bild; JPEG, PNG, WebP, GIF und AVIF).
+   - Öffentliche Leserechte und durch RLS geschützte Schreib-/Löschrechte.
+   - Einen Import vorhandener Online-Artikel aus `wiki_pages`, falls die alte Tabelle existiert. Vorhandene `wiki_entries` werden dabei nicht überschrieben; Browserrechte auf die alte Tabelle werden entzogen. Die alte Tabelle bleibt als Sicherung erhalten.
+2. Google OAuth in Supabase aktivieren. Der öffentliche Projekt-URL und Publishable-Key stehen bereits in `config.js`. Keine Secret-/Service-Role-Keys im Frontend verwenden.
+3. In Google Cloud die Callback-URL `https://rdngnlxqphidchfhhgrb.supabase.co/auth/v1/callback` für den OAuth-Webclient erlauben. Google Client-ID und Client-Secret ausschließlich in Supabase hinterlegen. Bei Google-Testbetrieb das Admin-Konto als Testnutzer hinzufügen.
+4. In Supabase Authentication → URL Configuration die Site URL `https://wcu.weebokage.com` und Redirect-URLs `https://wcu.weebokage.com/` sowie für Entwicklung `http://localhost:8080/` erlauben.
+5. Über **Admin Login → Mit Google anmelden → Admin Manager → Seed Initial Data** die 15 ursprünglichen Artikel importieren. Wiederholte Klicks ergänzen nur fehlende Slugs und überschreiben keine bereits gespeicherten Artikel oder Bilder.
+
+**Aktuelle Admin-Adresse: `weegepie420@gmail.com` (zwei „e“).** Das ist die zuletzt ausdrücklich angeforderte Adresse. Die frühere Adresse `weeegepie420@gmail.com` und `gradygadroen@gmail.com` besitzen keine Schreibrechte mehr. Die Datenbank prüft die exakte JWT-E-Mail und den Google-Provider in den signierten App-Metadaten. Die sichtbaren Admin-Bedienelemente spiegeln diese Regel; RLS sichert auch direkte API-Anfragen ab.
+
+Die Migration wurde lokal mit PostgreSQL getestet, wird aber nicht automatisch auf dem Live-Projekt ausgeführt. Dafür reichen die öffentlichen Projektwerte nicht aus.
+
+## Architektur und Links
+
+- `stories.js`: Navigation und Metadaten der fünf Geschichten.
+- `store.js`: Supabase-Zugriffe, Datenmodell-Zuordnung, paginiertes Laden aller Einträge, CRUD, Bild-Uploads und Seed-Import.
+- `app.js`: dynamische Ansichten, Hash-Router, Themes, Suche, automatische Wiki-Verlinkung, Admin-Drawer und Editor.
+- `seed-data.js`: ursprüngliches `WCU_WIKI_PAGES`-Array; ausschließlich beim Admin-Seed dynamisch geladen.
+- `supabase/schema.sql`: vollständige SQL-Migration einschließlich Storage-Policies.
+
+Artikel werden ausschließlich aus `wiki_entries` geladen. Ein leeres oder nicht erreichbares Backend wird ausdrücklich angezeigt; statische Artikel erscheinen nicht als versteckter Fallback. Auch mehr als 1.000 Einträge werden in Batches geladen, damit Suche und `autoLinkWikiText` den vollständigen Index erhalten.
+
+Shareable Links:
+
+```text
+https://wcu.weebokage.com/#/wiki/rohan-nakamura
+https://wcu.weebokage.com/?page=rohan-nakamura
+https://wcu.weebokage.com/#/wiki/rohan-nakamura?section=0
+```
+
+Query-Links werden beim Öffnen in die kanonische Hash-Route umgewandelt. Story-/Kategorie-Filter, Zurück/Vorwärts-Navigation, Inhaltsverzeichnis und direkte Artikelaufrufe verwenden weiterhin dieselbe `index.html`.
+
+## Admin Manager und Bilder
+
+Der Manager filtert nach **Geschichte → Kategorie**. Beim Wechsel der Geschichte wird die Kategorie zurückgesetzt. Artikel können erstellt, bearbeitet oder nach Bestätigung gelöscht werden. Bestehende Slugs bleiben unveränderlich. Texte werden als Klartext mit `## Überschriften` bearbeitet und sicher dargestellt; Namen und Aliase aus allen geladenen Datenbankartikeln werden automatisch verlinkt.
+
+Auf jeder Artikelseite und im Editor steht für Admins eine Dropzone mit Dateiauswahl bereit. Gespeichert wird über die Storage API unter:
+
+```text
+wcu-images/character/rohan-nakamura.png
+wcu-images/location/birmingham.webp
+wcu-images/lore/universe-codes.jpg
+wcu-images/term/cursed-eye.png
+```
+
+Diese Ordner sind virtuelle Storage-Präfixe und entstehen beim ersten Upload. Dateiendungen werden aus dem MIME-Typ bestimmt. SVGs und Dateien über 6 MB werden abgelehnt; dieselben Limits gelten serverseitig im Bucket. Der öffentliche Bucket dient zum Ausliefern der Bilder, seine Objektmetadaten sind öffentlich lesbar. Ausschließlich der Admin darf hochladen, ersetzen oder löschen. Zusätzliche restriktive Policies schützen diesen Bucket auch dann, wenn bereits allgemeinere Storage-Policies existieren.
+
+Bei vorhandenen Artikeln speichert der Upload sofort `image_url` und aktualisiert die Vorschau. Unsaved Texte im Editor bleiben bestehen. Neue Artikel merken sich ausgewählte Bilder bis zur ersten Veröffentlichung; dann werden zunächst der Datensatz und anschließend das Bild gespeichert. Schlägt dieser Upload fehl, bleibt der bereits erstellte Artikel im Editor, damit ein erneuter Versuch keinen doppelten Eintrag anlegt. Die aktualisierte Bild-URL bekommt einen Versionsparameter, und Uploads verwenden `cacheControl: 0`.
+
+PostgreSQL und Storage bilden keine gemeinsame Transaktion: Nach erfolgreichem Upload kann das Speichern von `image_url` noch scheitern; die Oberfläche meldet das ausdrücklich. Ein erneuter Versuch ist möglich. Beim Löschen eines Artikels bleiben Bilddateien erhalten; ebenso bei einem Wechsel der Kategorie oder des Bildformats. Nicht mehr benötigte Bilder können im Supabase Storage Dashboard entfernt werden. Gleichzeitige Textbearbeitungen verwenden den zuletzt gespeicherten Stand.
+
+## Lokal starten und testen
+
+```sh
+python3 -m http.server 8080
+```
+
+`http://localhost:8080` öffnen. Fonts und Supabase JS werden extern geladen; Systemschriften dienen als Font-Fallback. Themes `rohan`, `miku`, `teto` und `grace`, View Transitions, mobile Navigation und `prefers-reduced-motion` bleiben erhalten.
+
+Die Tests verändern keine Live-Daten. Sie benötigen Python mit `playwright`, einen laufenden HTTP-Server und Chromium/Brave. `test_ui.py` verwendet den echten Supabase-JS-Client mit abgefangenen HTTP-Antworten. `test_migration.py` führt SQL gegen isoliertes PostgreSQL via [PGlite](https://pglite.dev/docs/) aus und simuliert Supabase-Auth/Storage-Schemas.
+
+```sh
+python3 -m venv /tmp/wcu-tests
+/tmp/wcu-tests/bin/pip install playwright
+WCU_TEST_URL=http://localhost:8080 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-tests/bin/python tests/test_ui.py
+WCU_TEST_URL=http://localhost:8080 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-tests/bin/python tests/test_migration.py
+```
+
+Geprüft werden Migration/Reruns, alte Online-Daten, alle 15 Seed-Datensätze, öffentliche Reads, Admin-/Fremdkonto-RLS, Storage-Pfade und -Schreibrechte, Paginierung, Hash-/Query-Links, Themes, Filter, Seed ohne Überschreiben, Editor, Picker/Drop-Uploads und Fehlerbehandlung. Nach Einrichtung im Live-Projekt zusätzlich den tatsächlichen Google-OAuth-Roundtrip und echte Storage-Uploads mit dem Admin-Konto prüfen.
+
+Referenzen: [Google OAuth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security), [Storage access control](https://supabase.com/docs/guides/storage/security/access-control), [Standard uploads](https://supabase.com/docs/guides/storage/uploads/standard-uploads).
+
+## Import der gelieferten Quellenbibliothek
+
+Alle fünf Textdateien und das JPEG in `sources/` wurden gelesen bzw. visuell geprüft. Daraus wurden **102 Artikel** erstellt: **37 Charaktere, 29 Orte, 24 Lore-Artikel und 12 Begriffe**. Jeder Artikel enthält Quellenangaben mit Kapitel-/Seiten- oder Referenzabschnitt. Die unvollständigen Manuskripte werden als Auszüge behandelt; spätere Entwicklungen aus dem Master Reference sind ausdrücklich als solche gekennzeichnet.
+
+- [`content/source-library.json`](content/source-library.json): vollständige Artikel, Quelleninventar mit SHA-256-Prüfsummen und Bildzuordnung.
+- [`content/SOURCE-REPORT.md`](content/SOURCE-REPORT.md): Artikelübersicht und Entscheidungen bei widersprüchlichen oder unvollständigen Quellen.
+- [`supabase/import_sources.sql`](supabase/import_sources.sql): eigenständig ausführbare SQL-Datei mit Schema und Quellenartikeln. Im Supabase SQL Editor ausführen. Sie ergänzt fehlende Einträge und korrigiert nur nachweislich unveränderte ursprüngliche Seed-Artikel. Eigene Textänderungen bleiben erhalten.
+- **Admin Manager → Quellenbibliothek importieren**: importiert die Artikel über das angemeldete Google-Konto und kopiert das gelieferte Cover nach `wcu-images/lore/possessed-mind.jpg`. Kann auch nach dem SQL-Import ausgeführt werden, um das Cover in Storage zu übernehmen. Wiederholungen überspringen unveränderte Artikel und erhalten bereits hochgeladene oder individuell gesetzte Bilder. Fehlgeschlagene Bildimporte können wiederholt werden.
+
+Die lokal bereitgestellte Coverdatei liegt unverändert unter `assets/wiki/lore/possessed-mind.jpg`. Der SQL-Import setzt zunächst die öffentlich erreichbare Asset-URL dieser Website als Bildadresse. Deshalb die neuen Website-Dateien vor dem SQL-Import bereitstellen. Die Admin-Aktion überträgt anschließend die Bilddatei über die Storage API und ersetzt diese Adresse durch die Storage-URL. SQL allein kann keine Bildbytes in Supabase Storage hochladen.
+
+Gureisu behält den alten Slug `grace-gureisu`, ist aber korrekt als Yamatos Halb-Kitsune beschrieben. Grace hat einen eigenen Artikel unter `grace`. Die 2514-Versionen von Rohan/Ayato und Rohan 2531 sind ebenfalls getrennt. Yue Ming und Yue Mei werden nicht zusammengeführt. Die beiden neuen Story-Filter `becoming-you` und `possessed-mind` erlauben direkte Auswahl im Archiv und Admin Manager.
+
+Die ältere Aktion **Seed Initial Data** bleibt für die ursprünglichen 15 Datensätze erhalten. Für die neu extrahierten Inhalte ist **Quellenbibliothek importieren** vorgesehen. Drei alte Artikel, für die keine der gelieferten Quellen eine tragfähige eigenständige Beschreibung liefert (`codename-666`, `retired-miku-standalone`, `universe-codes`), werden durch den Quellenimport weder erfunden noch gelöscht. Sie bleiben bei bereits erfolgtem Seed erhalten.
+
+Nach Änderungen an den redaktionellen Einträgen oder dem Schema die erzeugten Dateien aktualisieren:
+
+```sh
+python3 scripts/build_source_library.py
+```
+
+Zusätzliche Tests:
+
+```sh
+WCU_TEST_URL=http://localhost:8080 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-tests/bin/python tests/test_sources.py
+```
+
+Die Tests prüfen Quelleninventar/Prüfsummen, Eintragsstruktur, SQL-Import samt Korrekturen und Wiederholungen sowie den Admin-Import mit Cover-Upload, Konflikterhaltung und Wiederaufnahme nach Uploadfehlern. Der Quellenimport deaktiviert keine RLS-Regeln. Der öffentliche Publishable-Key kann weder das Schema anlegen noch die Admin-Anmeldung ersetzen.
