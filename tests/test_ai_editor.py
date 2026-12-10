@@ -112,6 +112,7 @@ async def test_handler(browser):
   if(url.includes('generativelanguage.googleapis.com')){
    if(timeout)throw new DOMException('Timed out','TimeoutError');
    providerBody=JSON.parse(init.body);
+   if(providerBody.generationConfig.responseJsonSchema.properties.greetings)return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({greetings:['Hallo, neue Geschichte!','Bereit für neue Ideen?','Lass uns schreiben!']})}]}}]});
    if(providerBody.generationConfig.responseJsonSchema.properties.createNew)return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(target)}]}}]});
    return Response.json({candidates:[{finishReason:refusal?'SAFETY':(outputStatus==='completed'?'STOP':'MAX_TOKENS'),content:{parts:[{text:JSON.stringify({message:'Draft ready',draft:modelDraft})}]}}]},{status:providerStatus});
   }
@@ -132,6 +133,9 @@ async def test_handler(browser):
  assert(providerBody.systemInstruction.parts[0].text.includes('persona is Teto'),'Teto persona');
  target={slug:null,createNew:false,message:'Which Rohan?'};result=await send({slug:null,baseUpdatedAt:null,general:true});assert(result.status===200&&result.body.draft===null&&result.body.message==='Which Rohan?','ambiguous target asks question');
  target={slug:'invented',createNew:false,message:'Bad'};result=await send({slug:null,baseUpdatedAt:null,general:true});assert(result.status===502,'unlisted target rejected');
+ result=await send({mode:'greeting',character:'miku',instruction:null,history:null});assert(result.status===200&&result.body.greetings.length===3,'Gemini greeting without article inputs');
+ assert(!calls.some(c=>c.url.includes('/rest/'))&&providerBody.generationConfig.maxOutputTokens===2048,'greeting bounded and needs no article reads');
+ result=await send({mode:'greeting',character:'rohan'});assert(result.status===400,'greeting character validation');
  result=await send({},{});assert(result.status===401&&!calls.length,'missing token rejected');
  authStatus=401;result=await send();assert(result.status===401&&calls.length===1,'invalid token rejected before provider');authStatus=200;
  for(const email of ['other@gmail.com','weeegepie420@gmail.com','gradygadroen@gmail.com']){user.email=email;result=await send({email:'weegepie420@gmail.com'});assert(result.status===403&&calls.length===1,'exact admin enforced')}

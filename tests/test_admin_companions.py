@@ -10,6 +10,9 @@ class CompanionAPI(EditingAPI):
  def __init__(self):
   super().__init__();self.settings=[{'character':'miku','sprite_url':''},{'character':'teto','sprite_url':''}]
  async def handle(self,route):
+  if urlparse(route.request.url).path=='/functions/v1/wiki-assistant' and route.request.post_data_json.get('mode')=='greeting':
+   name=route.request.post_data_json['character'].title()
+   return await route.fulfill(content_type='application/json',body=json.dumps({'greetings':[name+' says: Let us write a new chapter!',name+' says: Your story is waiting!',name+' says: Tell me your newest idea!']}))
   if urlparse(route.request.url).path=='/rest/v1/wiki_assistant_settings':
    if route.request.method=='POST':
     row=route.request.post_data_json
@@ -23,9 +26,12 @@ async def main():
   api=CompanionAPI();ctx,page,errors,_=await setup(browser,api)
   await page.goto(BASE+'/#/admin',wait_until='networkidle')
   await expect(page.locator('h1')).to_have_text('Geschichten wachsen hier.')
+  await expect(page.locator('.companion-control:has([data-ai-general]) .companion-idle-bubble')).to_be_visible()
+  await expect(page.locator('[data-ai-general] img')).to_have_count(0)
   for theme in ['miku','teto']:
    await page.locator(f'[data-theme-choice="{theme}"]').click()
    await expect(page.locator('[data-ai-general]')).to_contain_text('Edit with '+theme.title())
+   await expect(page.locator('.companion-control:has([data-ai-general]) .companion-idle-bubble')).to_contain_text(theme.title()+' says:')
    await page.locator('[data-ai-general]').click()
    await expect(page.locator('#ai-title')).to_have_text('Edit with '+theme.title())
    await expect(page.locator('.companion-stage')).to_have_attribute('data-character',theme)
@@ -41,6 +47,7 @@ async def main():
   await page.evaluate('Math.random=window.originalRandom')
   await page.locator('[data-theme-choice="teto"]').click()
   await page.emulate_media(reduced_motion='no-preference')
+  assert await page.locator('.companion-control:has([data-ai-general]) .companion-idle-sprite').evaluate('(el)=>getComputedStyle(el).animationName')=='idle-sprite-in'
   await page.locator('[data-ai-general]').click()
   assert await page.locator('.companion-sprite').evaluate('(el)=>getComputedStyle(el).animationName')=='companion-arrive'
   await page.locator('[data-ai-close]').click()
@@ -49,7 +56,7 @@ async def main():
   await expect(page.locator('.sprite-card[data-character="teto"] img')).to_be_visible()
   assert '/wcu-assistant-sprites/teto/sprite.png' in api.settings[1]['sprite_url']
   await page.reload(wait_until='networkidle')
-  await expect(page.locator('[data-ai-general] img')).to_have_attribute('src',api.settings[1]['sprite_url'])
+  await expect(page.locator('.companion-control:has([data-ai-general]) .companion-idle-sprite img')).to_have_attribute('src',api.settings[1]['sprite_url'])
   await page.locator('[data-ai-general]').click()
   await expect(page.locator('.companion-sprite img')).to_have_attribute('src',api.settings[1]['sprite_url'])
   base=await page.evaluate('WikiStore.fromRow('+json.dumps(api.rows[0])+')')

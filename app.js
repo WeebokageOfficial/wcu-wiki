@@ -10,11 +10,42 @@ let managerFilters = {story:'all',category:'all'}, pendingImage = null, pendingP
 let filters = {category:'all',story:'all'}, currentPage = null, toastTimer;
 let assistantSprites={miku:'',teto:''};
 function assistantCharacter(){return ['miku','teto'].includes(currentTheme)?currentTheme:(Math.random()<.5?'miku':'teto')}
+const companionLines={miku:['Hey! Welche Geschichte bringen wir heute zum Klingen? ♪','Eine neue Idee? Ich bin ganz Ohr!','Bereit für die nächste Strophe deiner Welt?'],teto:['Du bringst die Lore, ich bringe den Schwung. Deal?','Ein neuer Plot-Twist? Hah, jetzt wird’s interessant!','Na los, her mit deinen Ideen! Dieses Kapitel wartet auf uns.']};
+const companionGreetingCache=new Map();
+let companionGreetingObserver=null;
+function companionLine(character){const lines=companionGreetingCache.get(character)?.lines||companionLines[character];return lines[Math.floor(Math.random()*lines.length)]}
 function assistantButton(attributes,character=assistantCharacter()){
  const name=character==='miku'?'Miku':'Teto',sprite=safeImageRaw(assistantSprites[character]);
- return `<button class="primary-button companion-button" ${attributes} data-companion="${character}"><span class="companion-icon" aria-hidden="true">${sprite?`<img src="${esc(sprite)}" alt="">`:name[0]}</span><span>Edit with ${name}</span><span aria-hidden="true">✧</span></button>`;
+ return `<div class="companion-control" data-character="${character}"><button class="primary-button companion-button" ${attributes} data-companion="${character}"><span>Edit with ${name}</span><span aria-hidden="true">✧</span></button><div class="companion-idle"><div class="companion-idle-bubble" data-greeting="${character}" aria-label="${name} sagt">${esc(companionLine(character))}</div><div class="companion-idle-sprite" aria-hidden="true">${sprite?`<img src="${esc(sprite)}" alt="">`:`<span>${name[0]}</span>`}</div></div></div>`;
 }
-function refreshCompanionButtons(randomize=false){document.querySelectorAll('[data-companion]').forEach(button=>{const character=['miku','teto'].includes(currentTheme)?currentTheme:(randomize?assistantCharacter():button.dataset.companion);const holder=document.createElement('div');holder.innerHTML=assistantButton('',character);button.dataset.companion=character;button.innerHTML=holder.firstElementChild.innerHTML})}
+function refreshCompanionButtons(randomize=false){
+ document.querySelectorAll('[data-companion]').forEach(button=>{
+  const character=['miku','teto'].includes(currentTheme)?currentTheme:(randomize?assistantCharacter():button.dataset.companion),holder=document.createElement('div');holder.innerHTML=assistantButton('',character);
+  let control=button.closest('.companion-control');
+  if(!control){control=holder.firstElementChild;button.replaceWith(control);control.firstElementChild.replaceWith(button)}
+  else if(control.dataset.character!==character||control.querySelector('.companion-idle-sprite img')?.getAttribute('src')!==(safeImageRaw(assistantSprites[character])||undefined))control.querySelector('.companion-idle').replaceWith(holder.querySelector('.companion-idle'));
+  control.dataset.character=character;button.dataset.companion=character;
+  button.innerHTML=`<span>Edit with ${character==='miku'?'Miku':'Teto'}</span><span aria-hidden="true">✧</span>`;
+ });
+ observeCompanionGreetings();
+}
+function observeCompanionGreetings(){
+ if(!isAdmin||!db)return;
+ companionGreetingObserver??=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){companionGreetingObserver.unobserve(entry.target);requestCompanionGreeting(entry.target.dataset.greeting)}},{threshold:.1});
+ companionGreetingObserver.disconnect();
+ document.querySelectorAll('[data-greeting]').forEach(bubble=>companionGreetingObserver.observe(bubble));
+}
+async function requestCompanionGreeting(character){
+ if(!isAdmin||!db||companionGreetingCache.has(character))return;
+ const state={lines:null};companionGreetingCache.set(character,state);
+ try{
+  const {data:auth,error:authError}=await db.auth.getSession();if(authError||!auth.session?.access_token||!isAdmin)return;
+  const {data,error}=await db.functions.invoke('wiki-assistant',{headers:{Authorization:'Bearer '+auth.session.access_token},body:{mode:'greeting',character}});
+  if(error||!Array.isArray(data?.greetings)||data.greetings.length!==3||data.greetings.some(line=>typeof line!=='string'||!line.trim()||line.length>180)||!isAdmin||companionGreetingCache.get(character)!==state)return;
+  state.lines=data.greetings;
+  document.querySelectorAll(`[data-greeting="${character}"]`).forEach(bubble=>{bubble.textContent=companionLine(character);bubble.dataset.generated='true';if(!matchMedia('(prefers-reduced-motion: reduce)').matches)bubble.animate([{opacity:.3,transform:'translateY(6px) scale(.95)'},{opacity:1,transform:'none'}],{duration:350,easing:'ease-out'})});
+ }catch{/* The random local greeting stays visible when Gemini is unavailable. */}
+}
 async function loadAssistantSprites(){const {data,error}=await db.from('wiki_assistant_settings').select('character,sprite_url');if(!error){assistantSprites={miku:'',teto:''};for(const row of data||[])if(row.character in assistantSprites)assistantSprites[row.character]=row.sprite_url;refreshCompanionButtons();if(location.hash==='#/admin')render()}}
 function renderAdmin(){
  currentPage=null;document.title='Admin — WCU Wiki';$('#breadcrumb').innerHTML='Archiv <span>/</span> Admin';
@@ -124,6 +155,7 @@ function renderManager(){
  if(!isAdmin)return;
  const filtered=pages.filter(p=>(managerFilters.story==='all'||p.stories.includes(managerFilters.story))&&(managerFilters.category==='all'||p.category===managerFilters.category));
  $('#manager-entries').innerHTML=filtered.length?filtered.map(p=>`<div class="manager-entry"><div><a href="#/wiki/${encodeURIComponent(p.slug)}" data-manager-view>${esc(p.title)}</a><small>${esc(categories[p.category])} · ${esc(p.universeCode)}</small></div><div>${assistantButton(`data-manager-ai="${esc(p.slug)}"`)}<button class="text-button" data-manager-edit="${esc(p.slug)}">Felder</button><button class="text-button danger" data-delete="${esc(p.slug)}">Löschen</button></div></div>`).join(''):'<p class="empty">Keine Artikel für diese Auswahl.</p>';
+ refreshCompanionButtons();
 }
 async function deleteEntry(slug){
  if(!isAdmin||activeUploads.has(slug))return;
@@ -171,7 +203,7 @@ async function openAIEditor(entry=null,general=false,button=null){
   loading=false;
   if(!isAdmin)return;
   $('#account-dialog').close();$('#manager-dialog').close();
-  assistantModule.openAssistant({client:db,entry,general,character:button?.dataset.companion||assistantCharacter(),sprites:assistantSprites,origin:button?.getBoundingClientRect(),canEdit:()=>isAdmin,getEntry:slug=>pages.find(p=>p.slug===slug),
+  assistantModule.openAssistant({client:db,entry,general,character:button?.dataset.companion||assistantCharacter(),sprites:assistantSprites,greeting:button?.closest('.companion-control')?.querySelector('[data-greeting]')?.textContent,origin:button?.getBoundingClientRect(),canEdit:()=>isAdmin,getEntry:slug=>pages.find(p=>p.slug===slug),
    defaults:{category:managerFilters.category==='all'?null:managerFilters.category,stories:managerFilters.story==='all'?[]:[managerFilters.story]},
    save:(draft,existing,version)=>WikiStore.save(db,draft,existing,version),
    onSave:saved=>{updateEntry(saved);location.hash='/wiki/'+saved.slug}});
@@ -205,7 +237,7 @@ $('#editor').addEventListener('submit',async event=>{
 });
 function applyUser(nextUser){
  user=nextUser;isAdmin=WikiStore.isAdmin(user);
- if(!isAdmin){assistantModule?.closeAssistant();$('#manager-dialog').close();$('#editor-dialog').close();clearPendingImage()}
+ if(!isAdmin){companionGreetingObserver?.disconnect();companionGreetingCache.clear();assistantModule?.closeAssistant();$('#manager-dialog').close();$('#editor-dialog').close();clearPendingImage()}
  render();
 }
 async function refreshAuth(){

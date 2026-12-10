@@ -9,7 +9,7 @@ const greetings={miku:['Hey! Welche Geschichte bringen wir heute zum Klingen? â™
 function companionStage(){
  const character=options.character==='teto'?'teto':'miku',name=character==='miku'?'Miku':'Teto';
  let sprite='';try{const url=new URL(options.sprites?.[character]);if(url.protocol==='https:')sprite=url.href}catch{}
- const greeting=greetings[character][Math.floor(Math.random()*greetings[character].length)];
+ const greeting=options.greeting||greetings[character][Math.floor(Math.random()*greetings[character].length)];
  return `<div class="companion-stage" data-character="${character}"><div class="companion-speech" role="status">${esc(greeting)}</div><div class="companion-sprite">${sprite?`<img src="${esc(sprite)}" alt="${name}">`:`<span aria-label="${name}; Sprite im Admin-Bereich hochladen">${name[0]}<small>${name}</small></span>`}</div></div>`;
 }
 const fieldLabels={character:'Charakter',location:'Ort',lore:'Lore',term:'Begriff'};
