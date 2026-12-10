@@ -8,11 +8,34 @@ let pages = [], db = null, user = null, isAdmin = false, currentTheme = 'rohan';
 let archiveState = 'loading', archiveError = '';
 let managerFilters = {story:'all',category:'all'}, pendingImage = null, pendingPreview = null, activeUploads = new Set(), authRevision = 0;
 let filters = {category:'all',story:'all'}, currentPage = null, toastTimer;
+let assistantSprites={miku:'',teto:''};
+function assistantCharacter(){return ['miku','teto'].includes(currentTheme)?currentTheme:(Math.random()<.5?'miku':'teto')}
+function assistantButton(attributes,character=assistantCharacter()){
+ const name=character==='miku'?'Miku':'Teto',sprite=safeImageRaw(assistantSprites[character]);
+ return `<button class="primary-button companion-button" ${attributes} data-companion="${character}"><span class="companion-icon" aria-hidden="true">${sprite?`<img src="${esc(sprite)}" alt="">`:name[0]}</span><span>Edit with ${name}</span><span aria-hidden="true">✧</span></button>`;
+}
+function refreshCompanionButtons(randomize=false){document.querySelectorAll('[data-companion]').forEach(button=>{const character=['miku','teto'].includes(currentTheme)?currentTheme:(randomize?assistantCharacter():button.dataset.companion);const holder=document.createElement('div');holder.innerHTML=assistantButton('',character);button.dataset.companion=character;button.innerHTML=holder.firstElementChild.innerHTML})}
+async function loadAssistantSprites(){const {data,error}=await db.from('wiki_assistant_settings').select('character,sprite_url');if(!error){assistantSprites={miku:'',teto:''};for(const row of data||[])if(row.character in assistantSprites)assistantSprites[row.character]=row.sprite_url;refreshCompanionButtons();if(location.hash==='#/admin')render()}}
+function renderAdmin(){
+ currentPage=null;document.title='Admin — WCU Wiki';$('#breadcrumb').innerHTML='Archiv <span>/</span> Admin';
+ if(!isAdmin){$('#content').innerHTML=`<div class="page-heading"><div class="eyebrow">WCU / ADMIN</div><h1>Dein Schreibzimmer.</h1><p>${user?'Dieses Konto hat keinen Admin-Zugriff.':'Melde dich mit deinem freigeschalteten Google-Konto an.'}</p><button class="primary-button" data-admin-login>${user?'Konto öffnen':'Admin Login ↗'}</button></div>`;return}
+ $('#content').innerHTML=`<header class="page-heading"><div class="section-head"><div class="eyebrow">WCU / SCHREIBZIMMER</div>${themePicker()}</div><h1>Geschichten wachsen hier.</h1><p>${pages.length} Artikel. Deine Welten. Ein Platz für jede neue Idee.</p></header><section class="admin-assistant-panel reveal"><div><span class="eyebrow">DEIN SCHREIBPARTNER / GEMINI</span><h2>Was gibt es Neues im WCU?</h2><p>Nenne einen Artikel und beschreibe deine Änderung, oder erzähl von einer neuen Figur. Dein Schreibpartner macht daraus einen Entwurf.</p>${assistantButton('data-ai-general')}<p class="muted small">Ein Artikel pro Entwurf. Du prüfst und veröffentlichst.</p></div><div class="admin-note">Notizen rein.<br><em>Geschichte raus.</em><span>↗</span></div></section><section class="admin-section"><div class="section-head"><div><div class="eyebrow">DAS ARCHIV PFLEGEN</div><h2>Artikel & Quellen</h2></div><button class="text-button" data-manager>Story → Kategorie → Artikel ↗</button></div><div class="manager-actions">${assistantButton('data-ai-new')}<button class="text-button" data-new>+ Manuell erstellen</button></div></section><section class="admin-section"><div class="eyebrow">DEINE SCHREIBPARTNER</div><h2>Gib ihnen ein Gesicht.</h2><p class="muted">Transparente PNGs, WebP oder animierte GIFs sehen besonders gut aus. Maximal 6 MB. Die Sprites werden für alle Admin-Sitzungen gespeichert.</p><div class="sprite-settings">${['miku','teto'].map(character=>`<div class="sprite-card" data-character="${character}"><div class="sprite-preview">${safeImageRaw(assistantSprites[character])?`<img src="${esc(safeImageRaw(assistantSprites[character]))}" alt="${character} Sprite">`:`<span>${character==='miku'?'M':'T'}</span>`}</div><div><h3>${character==='miku'?'Miku':'Teto'}</h3><label class="text-button sprite-file-label">Sprite hochladen ↗<input class="sr-only" type="file" accept="image/png,image/webp,image/gif,image/jpeg,image/avif" data-sprite-upload="${character}"></label><p class="small muted" data-sprite-status role="status"></p></div></div>`).join('')}</div></section>`;
+}
+async function uploadAssistantSprite(input){
+ if(!isAdmin||!db)return;const character=input.dataset.spriteUpload,file=input.files[0];if(!file)return;
+ const status=input.closest('.sprite-card').querySelector('[data-sprite-status]');input.disabled=true;
+ try{WikiStore.validateImage(file);status.textContent='Sprite wird hochgeladen …';const ext={'image/png':'png','image/webp':'webp','image/gif':'gif','image/jpeg':'jpg','image/avif':'avif'}[file.type];const path=character+'/sprite.'+ext;
+ const {error}=await db.storage.from('wcu-assistant-sprites').upload(path,file,{upsert:true,contentType:file.type,cacheControl:'0'});if(error)throw error;
+ const {data}=db.storage.from('wcu-assistant-sprites').getPublicUrl(path);const sprite_url=data.publicUrl+'?v='+crypto.randomUUID();
+ const result=await db.from('wiki_assistant_settings').upsert({character,sprite_url},{onConflict:'character'});if(result.error)throw result.error;
+ assistantSprites[character]=sprite_url;render();notify('Sprite gespeichert.');
+ }catch(error){status.textContent='Upload fehlgeschlagen: '+error.message+' Falls noch nicht eingerichtet: assistant_settings.sql ausführen.'}finally{input.disabled=false;input.value=''}
+}
 function notify(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),5000)}
 function routeLink(category='all',story='all'){return '#'+new URLSearchParams({category,story})}
 function setTheme(theme,event){
  if(!themes[theme])theme='rohan';
- const apply=()=>{currentTheme=theme;document.documentElement.dataset.theme=theme;try{localStorage.setItem('wcu-theme',theme)}catch{}document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===theme)));document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()};
+ const apply=()=>{currentTheme=theme;document.documentElement.dataset.theme=theme;try{localStorage.setItem('wcu-theme',theme)}catch{}document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===theme)));refreshCompanionButtons(true);document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()};
  if(theme===currentTheme){apply();return}
  document.documentElement.style.setProperty('--theme-x',(event?.clientX??innerWidth*.8)+'px');document.documentElement.style.setProperty('--theme-y',(event?.clientY??innerHeight*.5)+'px');
  if(document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(apply);else{document.documentElement.classList.add('theme-fallback');apply();setTimeout(()=>document.documentElement.classList.remove('theme-fallback'),700)}
@@ -20,8 +43,9 @@ function setTheme(theme,event){
 function themePicker(){return `<div class="theme-picker" role="group" aria-label="Farbwelt wählen"><span>DEINE FARBWELT</span>${Object.entries(themes).map(([id,[name,color,secondary]])=>`<button class="theme-button" style="--swatch:${color};--swatch-secondary:${secondary}" data-theme-choice="${id}" aria-label="${name}-Theme" title="${name}" aria-pressed="${id===currentTheme}"><i aria-hidden="true"></i><span>${name}</span></button>`).join('')}</div>`}
 function navigation(){
  $('#story-count').textContent=String(WCU_STORIES.length-1).padStart(2,'0');
- $('#navigation').innerHTML=Object.entries(categories).map(([id,label])=>`<a class="nav-item ${!currentPage&&filters.category===id?'active':''}" ${!currentPage&&filters.category===id?'aria-current="page"':''} href="${routeLink(id,filters.story)}"><span class="nav-icon" aria-hidden="true">${icons[id]}</span>${label}<span class="nav-count">${pages.filter(p=>id==='all'||p.category===id).length.toString().padStart(2,'0')}</span></a>`).join('');
+ $('#navigation').innerHTML=Object.entries(categories).map(([id,label])=>`<a class="nav-item ${!currentPage&&location.hash!=='#/admin'&&filters.category===id?'active':''}" ${!currentPage&&location.hash!=='#/admin'&&filters.category===id?'aria-current="page"':''} href="${routeLink(id,filters.story)}"><span class="nav-icon" aria-hidden="true">${icons[id]}</span>${label}<span class="nav-count">${pages.filter(p=>id==='all'||p.category===id).length.toString().padStart(2,'0')}</span></a>`).join('');
  $('#stories').innerHTML=WCU_STORIES.slice(1).map(s=>`<a class="story-nav ${filters.story===s.id?'active':''}" href="${routeLink('all',s.id)}"><i class="story-dot" style="--story:${s.accent}"></i>${esc(s.title)}</a>`).join('');
+ $('#admin-navigation').innerHTML=isAdmin?`<a class="nav-item ${location.hash==='#/admin'?'active':''}" ${location.hash==='#/admin'?'aria-current="page"':''} href="#/admin">✎ &nbsp; Schreibzimmer / Admin</a>`:'';
  $('#login').innerHTML=user?`${isAdmin?'Admin':'Konto'} <span>↗</span>`:'Admin Login <span>↗</span>';
 }
 function card(p,i){return `<a class="article-card reveal" style="--i:${Math.min(i,8)}" href="#/wiki/${encodeURIComponent(p.slug)}"><div class="article-meta"><span>${esc(categories[p.category]||p.category)}</span><span>↗</span></div><h3>${esc(p.title)}</h3><p>${esc(p.subtitle)}</p><div class="article-card-bottom"><span>${esc(p.universeCode)}</span><span>→</span></div></a>`}
@@ -57,15 +81,16 @@ function safeImage(url){try{const u=new URL(url);return u.protocol==='https:'&&!
 function renderArticle(p){
  $('#breadcrumb').innerHTML=`<a href="#">Archiv</a> <span>/</span> ${esc(p.title)}`;
  const image=safeImage(p.image), initials=p.title.split(/\s+/).slice(0,2).map(x=>x[0]).join('');
- $('#content').innerHTML=`<div class="section-head"><a class="text-button" href="${routeLink(filters.category,filters.story)}">← Zurück zum Archiv</a>${themePicker()}</div><article class="reveal"><header class="page-heading"><div class="section-head"><div class="eyebrow">${esc(categories[p.category])} <span>/ ${esc(p.universeCode)}</span></div>${isAdmin?'<button class="text-button" data-edit>Artikel bearbeiten ↗</button>':''}</div><h1>${esc(p.title)}</h1><p>${esc(p.subtitle)}</p><div class="article-stories">${p.stories.map(id=>WCU_STORIES.find(s=>s.id===id)).filter(Boolean).map(s=>`<a class="tag" href="${routeLink('all',s.id)}">${esc(s.title)}</a>`).join('')}</div></header><div class="article-layout"><div class="article-body"><p class="lead">${autoLinkWikiText(p.summary,p.slug)}</p><nav class="toc" aria-label="Inhaltsverzeichnis"><strong>IN DIESEM ARTIKEL</strong>${p.sections.map((s,i)=>`<a href="#/wiki/${encodeURIComponent(p.slug)}?section=${i}">${String(i+1).padStart(2,'0')} — ${esc(s.heading)}</a>`).join('')}</nav>${p.sections.map((s,i)=>`<section id="section-${i}"><h2>${esc(s.heading)}</h2><p>${autoLinkWikiText(s.content,p.slug)}</p></section>`).join('')}</div><aside class="infobox"><div class="infobox-title">${esc(p.title)}</div><div class="portrait ${p.infobox?.['Image type']==='Book cover'?'book-cover':''}"><div class="orb"></div><span>${esc(initials)}</span>${image?`<img src="${image}" alt="${esc(p.title)}" loading="lazy">`:''}</div>${isAdmin?uploadMarkup('entry-upload'):''}${Object.entries(p.infobox||{}).map(([k,v])=>`<div class="info-row"><strong>${esc(k)}</strong>${autoLinkWikiText(v,p.slug)}</div>`).join('')}</aside></div></article>`;
+ $('#content').innerHTML=`<div class="section-head"><a class="text-button" href="${routeLink(filters.category,filters.story)}">← Zurück zum Archiv</a>${themePicker()}</div><article class="reveal"><header class="page-heading"><div class="section-head"><div class="eyebrow">${esc(categories[p.category])} <span>/ ${esc(p.universeCode)}</span></div>${isAdmin?`<div class="article-admin-actions">${assistantButton('data-ai-edit')}<button class="text-button" data-edit>Felder bearbeiten ↗</button></div>`:''}</div><h1>${esc(p.title)}</h1><p>${esc(p.subtitle)}</p><div class="article-stories">${p.stories.map(id=>WCU_STORIES.find(s=>s.id===id)).filter(Boolean).map(s=>`<a class="tag" href="${routeLink('all',s.id)}">${esc(s.title)}</a>`).join('')}</div></header><div class="article-layout"><div class="article-body"><p class="lead">${autoLinkWikiText(p.summary,p.slug)}</p><nav class="toc" aria-label="Inhaltsverzeichnis"><strong>IN DIESEM ARTIKEL</strong>${p.sections.map((s,i)=>`<a href="#/wiki/${encodeURIComponent(p.slug)}?section=${i}">${String(i+1).padStart(2,'0')} — ${esc(s.heading)}</a>`).join('')}</nav>${p.sections.map((s,i)=>`<section id="section-${i}"><h2>${esc(s.heading)}</h2><p>${autoLinkWikiText(s.content,p.slug)}</p></section>`).join('')}</div><aside class="infobox"><div class="infobox-title">${esc(p.title)}</div><div class="portrait ${p.infobox?.['Image type']==='Book cover'?'book-cover':''}"><div class="orb"></div><span>${esc(initials)}</span>${image?`<img src="${image}" alt="${esc(p.title)}" loading="lazy">`:''}</div>${isAdmin?uploadMarkup('entry-upload'):''}${Object.entries(p.infobox||{}).map(([k,v])=>`<div class="info-row"><strong>${esc(k)}</strong>${autoLinkWikiText(v,p.slug)}</div>`).join('')}</aside></div></article>`;
  document.querySelectorAll('.portrait img').forEach(img=>img.addEventListener('error',()=>img.remove()));
 }
 function render(){
  renderArchiveStatus();
  const hash=location.hash.slice(1);
- if(hash.startsWith('/wiki/')){const [slug,query]=hash.slice(6).split('?');currentPage=pages.find(p=>p.slug===decodeSlug(slug));if(currentPage){renderArticle(currentPage);document.title=currentPage.title+' — WCU Wiki';const section=new URLSearchParams(query).get('section');if(section!==null)requestAnimationFrame(()=>document.getElementById('section-'+section)?.scrollIntoView({behavior:'smooth'}))}else{$('#content').innerHTML=`<div class="empty"><h1>${archiveState==='loading'?'Archiv wird geladen …':archiveState==='error'?'Artikel gerade nicht verfügbar.':'Artikel nicht gefunden.'}</h1><p><a class="wiki-link" href="#">Zurück zum Archiv</a></p></div>`}}
+ if(hash==='/admin'){renderAdmin()}
+ else if(hash.startsWith('/wiki/')){const [slug,query]=hash.slice(6).split('?');currentPage=pages.find(p=>p.slug===decodeSlug(slug));if(currentPage){renderArticle(currentPage);document.title=currentPage.title+' — WCU Wiki';const section=new URLSearchParams(query).get('section');if(section!==null)requestAnimationFrame(()=>document.getElementById('section-'+section)?.scrollIntoView({behavior:'smooth'}))}else{$('#content').innerHTML=`<div class="empty"><h1>${archiveState==='loading'?'Archiv wird geladen …':archiveState==='error'?'Artikel gerade nicht verfügbar.':'Artikel nicht gefunden.'}</h1><p><a class="wiki-link" href="#">Zurück zum Archiv</a></p></div>`}}
  else{currentPage=null;const params=new URLSearchParams(hash);filters={category:categories[params.get('category')]?params.get('category'):'all',story:WCU_STORIES.some(s=>s.id===params.get('story'))?params.get('story'):'all'};renderHome();document.title='WCU — Das Multiversum-Archiv';if(hash==='articles')requestAnimationFrame(()=>$('#articles').scrollIntoView({behavior:'smooth'}))}
- navigation();
+ navigation();refreshCompanionButtons();
  if(isAdmin)bindUpload($('#entry-upload'),{page:currentPage});
 }
 function search(){const query=$('#search').value.trim().toLowerCase();const found=query?pages.filter(p=>[p.title,p.universeCode,p.summary,...(p.aliases||[])].some(v=>v.toLowerCase().includes(query))):pages.slice(0,6);$('#search-results').innerHTML=found.length?found.map(p=>`<a href="#/wiki/${encodeURIComponent(p.slug)}" data-search-result><span>${esc(p.title)}</span><small>${esc(p.universeCode)} ↗</small></a>`).join(''):'<p class="muted">Keine passenden Artikel gefunden.</p>'}
@@ -77,7 +102,7 @@ function renderArchiveStatus(){
  box.hidden=archiveState==='ready';
 }
 function showAccount(){
- $('#account-content').innerHTML=user?`<span class="tag">${isAdmin?'ADMINISTRATOR':'LESEKONTO'}</span><p>Angemeldet als <strong>${esc(user.email)}</strong>. ${isAdmin?'Du kannst Artikel und Bilder verwalten.':'Dieses Konto hat keinen Admin-Zugriff.'}</p>${isAdmin?'<button class="primary-button" data-manager>Admin Manager ↗</button> ':''}<button class="text-button" id="logout">Abmelden</button>`:`<p>Melde dich mit deinem Google-Konto an, um das Wiki zu verwalten.</p><button class="primary-button" id="google-login" ${db?'':'disabled'}>Mit Google anmelden ↗</button><p class="small muted" style="margin-top:20px">${db?'Die Anmeldung erfolgt über Google.':'Die Verbindung zur Anmeldung ist noch nicht verfügbar.'}</p>`;
+ $('#account-content').innerHTML=user?`<span class="tag">${isAdmin?'ADMINISTRATOR':'LESEKONTO'}</span><p>Angemeldet als <strong>${esc(user.email)}</strong>. ${isAdmin?'Du kannst Artikel und Bilder verwalten.':'Dieses Konto hat keinen Admin-Zugriff.'}</p>${isAdmin?'<a class="primary-button" href="#/admin" data-admin-page>Schreibzimmer / Admin ↗</a> <button class="text-button" data-manager>Admin Manager ↗</button> ':''}<button class="text-button" id="logout">Abmelden</button>`:`<p>Melde dich mit deinem Google-Konto an, um das Wiki zu verwalten.</p><button class="primary-button" id="google-login" ${db?'':'disabled'}>Mit Google anmelden ↗</button><p class="small muted" style="margin-top:20px">${db?'Die Anmeldung erfolgt über Google.':'Die Verbindung zur Anmeldung ist noch nicht verfügbar.'}</p>`;
  $('#account-dialog').showModal();
  $('#logout')?.addEventListener('click',async()=>{const {error}=await db.auth.signOut();if(error){notify(error.message);return}applyUser(null);$('#account-dialog').close();notify('Du bist abgemeldet.')});
  $('#google-login')?.addEventListener('click',async()=>{
@@ -98,7 +123,7 @@ function openManager(){
 function renderManager(){
  if(!isAdmin)return;
  const filtered=pages.filter(p=>(managerFilters.story==='all'||p.stories.includes(managerFilters.story))&&(managerFilters.category==='all'||p.category===managerFilters.category));
- $('#manager-entries').innerHTML=filtered.length?filtered.map(p=>`<div class="manager-entry"><div><a href="#/wiki/${encodeURIComponent(p.slug)}" data-manager-view>${esc(p.title)}</a><small>${esc(categories[p.category])} · ${esc(p.universeCode)}</small></div><div><button class="text-button" data-manager-edit="${esc(p.slug)}">Bearbeiten</button><button class="text-button danger" data-delete="${esc(p.slug)}">Löschen</button></div></div>`).join(''):'<p class="empty">Keine Artikel für diese Auswahl.</p>';
+ $('#manager-entries').innerHTML=filtered.length?filtered.map(p=>`<div class="manager-entry"><div><a href="#/wiki/${encodeURIComponent(p.slug)}" data-manager-view>${esc(p.title)}</a><small>${esc(categories[p.category])} · ${esc(p.universeCode)}</small></div><div>${assistantButton(`data-manager-ai="${esc(p.slug)}"`)}<button class="text-button" data-manager-edit="${esc(p.slug)}">Felder</button><button class="text-button danger" data-delete="${esc(p.slug)}">Löschen</button></div></div>`).join(''):'<p class="empty">Keine Artikel für diese Auswahl.</p>';
 }
 async function deleteEntry(slug){
  if(!isAdmin||activeUploads.has(slug))return;
@@ -137,6 +162,19 @@ function bindUpload(box,{page,editor=false}={}){
  box.addEventListener('drop',e=>{e.preventDefault();box.classList.remove('dragging');accept(e.dataTransfer.files[0])});
 }
 function safeImageRaw(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
+let assistantModule=null;
+async function openAIEditor(entry=null,general=false,button=null){
+ if(!isAdmin||!db)return;
+ try{
+  assistantModule=await import('./ai-editor.js');
+  if(!isAdmin)return;
+  $('#account-dialog').close();$('#manager-dialog').close();
+  assistantModule.openAssistant({client:db,entry,general,character:button?.dataset.companion||assistantCharacter(),sprites:assistantSprites,origin:button?.getBoundingClientRect(),canEdit:()=>isAdmin,getEntry:slug=>pages.find(p=>p.slug===slug),
+   defaults:{category:managerFilters.category==='all'?null:managerFilters.category,stories:managerFilters.story==='all'?[]:[managerFilters.story]},
+   save:(draft,existing,version)=>WikiStore.save(db,draft,existing,version),
+   onSave:saved=>{updateEntry(saved);location.hash='/wiki/'+saved.slug}});
+ }catch(error){notify('Der KI-Editor konnte nicht geöffnet werden. Bitte die Seite neu laden.')}
+}
 function openEditor(page){
  if(!isAdmin||!db)return;$('#account-dialog').close();clearPendingImage();const form=$('#editor');form.reset();$('#editor-title').textContent=page?'Artikel bearbeiten':'Neuer Wiki-Artikel';
  for(const key of ['title','slug','subtitle','universeCode','summary','category','image'])form.elements[key].value=page?.[key]??(key==='category'?(managerFilters.category==='all'?'character':managerFilters.category):'');
@@ -165,7 +203,7 @@ $('#editor').addEventListener('submit',async event=>{
 });
 function applyUser(nextUser){
  user=nextUser;isAdmin=WikiStore.isAdmin(user);
- if(!isAdmin){$('#manager-dialog').close();$('#editor-dialog').close();clearPendingImage()}
+ if(!isAdmin){assistantModule?.closeAssistant();$('#manager-dialog').close();$('#editor-dialog').close();clearPendingImage()}
  render();
 }
 async function refreshAuth(){
@@ -194,7 +232,7 @@ async function initBackend(){
    if(event==='SIGNED_OUT'){++authRevision;applyUser(null)}
    else setTimeout(()=>refreshAuth().catch(error=>{applyUser(null);notify('Anmeldung konnte nicht geprüft werden.')}),0);
   });
-  await Promise.all([loadEntries(),refreshAuth()]);
+  await Promise.all([loadEntries(),refreshAuth(),loadAssistantSprites()]);
  }catch(error){archiveState='error';archiveError='Die Verbindung zum Online-Archiv ist fehlgeschlagen.';render();console.error('WCU backend:',error)}finally{connecting=false}
 }
 $('#manager-story').addEventListener('change',()=>{managerFilters.story=$('#manager-story').value;managerFilters.category='all';$('#manager-category').value='all';renderManager()});
@@ -224,8 +262,11 @@ if(initialQuery.has('page')){
  history.replaceState(null,'',location.pathname+(initialQuery.size?'?'+initialQuery:'')+'#/wiki/'+encodeURIComponent(slug)+(section!==null?'?section='+encodeURIComponent(section):''));
 }
 window.addEventListener('hashchange',()=>{render();if(!location.hash.includes('?section=')&&location.hash!=='#articles')window.scrollTo({top:0,behavior:'instant'});$('#sidebar').classList.remove('open');$('#menu').setAttribute('aria-expanded','false')});
-document.addEventListener('click',event=>{const target=event.target.closest('button,a');if(!target)return;if(target.dataset.themeChoice)setTheme(target.dataset.themeChoice,event);if(target.hasAttribute('data-close'))target.closest('dialog').close();if(target.hasAttribute('data-search-result'))$('#search-dialog').close();if(target.hasAttribute('data-new'))openEditor();if(target.hasAttribute('data-manager'))openManager();if(target.hasAttribute('data-reload'))initBackend();if(target.hasAttribute('data-manager-view'))$('#manager-dialog').close();if(target.dataset.managerEdit)openEditor(pages.find(p=>p.slug===target.dataset.managerEdit));if(target.dataset.delete)deleteEntry(target.dataset.delete);if(target.hasAttribute('data-edit'))openEditor(currentPage)});
+document.addEventListener('click',event=>{const target=event.target.closest('button,a');if(!target)return;if(target.dataset.themeChoice)setTheme(target.dataset.themeChoice,event);if(target.hasAttribute('data-close'))target.closest('dialog').close();if(target.hasAttribute('data-search-result'))$('#search-dialog').close();if(target.hasAttribute('data-new'))openEditor();if(target.hasAttribute('data-ai-edit'))openAIEditor(currentPage,false,target);if(target.hasAttribute('data-ai-new'))openAIEditor(null,false,target);if(target.dataset.managerAi)openAIEditor(pages.find(p=>p.slug===target.dataset.managerAi),false,target);if(target.hasAttribute('data-manager'))openManager();if(target.hasAttribute('data-reload'))initBackend();if(target.hasAttribute('data-manager-view'))$('#manager-dialog').close();if(target.dataset.managerEdit)openEditor(pages.find(p=>p.slug===target.dataset.managerEdit));if(target.dataset.delete)deleteEntry(target.dataset.delete);if(target.hasAttribute('data-edit'))openEditor(currentPage)});
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}}));
 $('#search-open').addEventListener('click',openSearch);$('#search').addEventListener('input',search);$('#login').addEventListener('click',showAccount);$('#menu').addEventListener('click',()=>{$('#menu').setAttribute('aria-expanded',String($('#sidebar').classList.toggle('open')))});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.querySelector('dialog[open]')){e.preventDefault();openSearch()}if(e.key==='Escape'){$('#sidebar').classList.remove('open');$('#menu').setAttribute('aria-expanded','false')}});
 try{currentTheme=localStorage.getItem('wcu-theme')||'rohan'}catch{}setTheme(currentTheme);render();initBackend();
+
+document.addEventListener('change',event=>{if(event.target.matches('[data-sprite-upload]'))uploadAssistantSprite(event.target)});
+document.addEventListener('click',event=>{const button=event.target.closest('button,a');if(!button)return;if(button.hasAttribute('data-ai-general'))openAIEditor(null,true,button);if(button.hasAttribute('data-admin-login'))showAccount();if(button.hasAttribute('data-admin-page'))$('#account-dialog').close()});

@@ -106,3 +106,48 @@ WCU_TEST_URL=http://localhost:8080 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/w
 ```
 
 Die Tests prüfen Quelleninventar/Prüfsummen, Eintragsstruktur, SQL-Import samt Korrekturen und Wiederholungen sowie den Admin-Import mit Cover-Upload, Konflikterhaltung und Wiederaufnahme nach Uploadfehlern. Der Quellenimport deaktiviert keine RLS-Regeln. Der öffentliche Publishable-Key kann weder das Schema anlegen noch die Admin-Anmeldung ersetzen.
+
+## Schreibzimmer: Edit with Miku / Edit with Teto
+
+Die Admin-Seite liegt unter `#/admin` (weiterhin dieselbe SPA). Nach dem Google-Login über **Schreibzimmer / Admin** öffnen. Dort gibt es einen allgemeinen Chat-Einstieg, manuelle Erstellung, den nach Geschichte → Kategorie gefilterten Admin Manager sowie gemeinsame Sprite-Einstellungen.
+
+Alle Assistenten-Schaltflächen heißen **Edit with Miku** oder **Edit with Teto**. Das Miku-/Teto-Theme wählt die entsprechende Figur; Rohan und Grace wählen zufällig. Ein hochgeladenes Sprite steht neben der Schaltfläche und erscheint beim Öffnen animiert im Chat. Sprechblasen begrüßen mit zufälligen, zur Figur passenden Texten. Diese Begrüßungen sind lokal; Antworten und Artikelentwürfe erzeugt Gemini mit der ausgewählten Persönlichkeit. Artikeltexte bleiben sachlich. Animationen beachten „Bewegung reduzieren“.
+
+Im allgemeinen Chat einen vorhandenen Artikel benennen oder einen neuen beschreiben. Gemini ordnet zunächst genau einen Zielartikel anhand des Datenbankindexes zu. Bei Mehrdeutigkeit fragt es nach. Erst danach lädt der Server den vollständigen Artikel für den Entwurf; bestehende Artikel werden niemals anhand des kurzen Indexes überschrieben. **Neues Gespräch** löst im allgemeinen Chat die Artikelauswahl wieder auf. Ein Entwurf bearbeitet jeweils einen Artikel.
+
+Die Vorschau lässt sich zwischen **Entwurf** und **Bisher** umschalten und nennt geänderte Felder. Erst **Änderungen veröffentlichen** schreibt nach Supabase. Bild und bestehendes URL-Kürzel bleiben erhalten. Neuere Änderungen verhindern die Veröffentlichung eines veralteten Entwurfs. Die letzte veröffentlichte Bearbeitung eines bestehenden Artikels kann während desselben Besuchs einmal zurückgenommen werden, ebenfalls mit Konfliktprüfung.
+
+TXT-/Markdown-Anhänge: höchstens fünf Dateien, zusammen 80.000 Zeichen. Für Bücher einzelne Kapitel verwenden. Texte werden mit der nächsten Nachricht an Gemini gesendet. Gespräche und Entwürfe bleiben im aktuellen Tab bis zum Neuladen erhalten; Abmelden verwirft sie. Fehler behalten Nachricht und bisherigen Entwurf.
+
+### Einmalig aktivieren
+
+1. Bei bereits eingerichtetem Wiki [`supabase/assistant_settings.sql`](supabase/assistant_settings.sql) im Supabase SQL Editor ausführen. Für neue Installationen enthält `schema.sql` (und `import_sources.sql`) diese Migration bereits. Sie erstellt `wiki_assistant_settings` und den öffentlichen Bucket `wcu-assistant-sprites`, mit Schreibrechten ausschließlich für das freigeschaltete Google-Admin-Konto. Erlaubte Pfade: `miku/sprite.{ext}` und `teto/sprite.{ext}`. PNG, WebP, GIF, JPEG und AVIF bis 6 MB.
+2. Einen Gemini-API-Schlüssel in [Google AI Studio](https://aistudio.google.com/api-keys) erstellen und in [Supabase → Edge Functions → Secrets](https://supabase.com/dashboard/project/rdngnlxqphidchfhhgrb/functions/secrets) als **`GEMINI_API_KEY`** speichern. Ausschließlich serverseitig speichern, nicht in `config.js` und nicht im Chat.
+3. Die Edge Function aus diesem Projekt bereitstellen:
+
+   ```sh
+   supabase login
+   supabase functions deploy wiki-assistant --project-ref rdngnlxqphidchfhhgrb --no-verify-jwt
+   ```
+
+4. Aktualisierte Website-Dateien veröffentlichen, einschließlich `ai-editor.js` und `supabase/functions/_shared/draft-schema.js`. Mit `weegepie420@gmail.com` per Google anmelden, Schreibzimmer öffnen, Sprites hochladen und einen Entwurf testen.
+
+Die Funktion verwendet die [Gemini GenerateContent API](https://ai.google.dev/api/generate-content) mit [strukturierten JSON-Ausgaben](https://ai.google.dev/gemini-api/docs/structured-output), standardmäßig `gemini-3.5-flash-lite`, maximal 16.000 Ausgabe-Tokens je Modellaufruf. Ein anderes geeignetes Modell über **`GEMINI_MODEL`** einstellen. Allgemeine neue Gespräche benötigen einen zusätzlichen Modellaufruf zur Artikelauswahl. Der Browser erhält den Gemini-Schlüssel nie. Es werden keine OpenAI-Aufrufe mehr verwendet.
+
+`verify_jwt=false` deaktiviert nur die Gateway-Vorprüfung. Der Handler prüft jeden Token remote über Supabase Auth und verlangt die exakte bestätigte Google-Admin-Adresse, bevor er Gemini aufruft. Wiki-Lesezugriffe verwenden die Rechte des aufrufenden Nutzers, keinen Service-Role-Key. Der KI-Endpunkt erstellt Entwürfe und kann nichts speichern oder löschen. Veröffentlichung und Sprite-Uploads unterliegen weiterhin RLS.
+
+Optionale Secrets:
+
+- `WCU_ALLOWED_ORIGINS`: erlaubte Origins, kommagetrennt. Standard: `https://wcu.weebokage.com,http://localhost:8080,http://localhost:8091`.
+- `WCU_SUPABASE_PUBLISHABLE_KEY`: nur falls die automatisch bereitgestellten `SUPABASE_PUBLISHABLE_KEYS`/`SUPABASE_ANON_KEY` nicht verfügbar sind; hier passt der öffentliche Projekt-Key.
+
+Gemini liest den aktuellen Artikel und einen begrenzten Index (bis 300 Artikel). Kein automatischer Zugriff auf `sources/` oder das Web; zusätzliche Quellen einfügen oder anhängen. Ohne bereitgestellte Funktion und Gemini-Secret bleibt der Chat mit einer verständlichen Fehlermeldung inaktiv.
+
+Tests ohne Live-Schlüssel und ohne bezahlte Modellaufrufe:
+
+```sh
+WCU_TEST_URL=http://localhost:8091 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-test-venv/bin/python tests/test_ai_editor.py
+WCU_TEST_URL=http://localhost:8091 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-test-venv/bin/python tests/test_admin_companions.py
+```
+
+Die Tests simulieren Supabase Auth, Datenbank, Storage und Gemini. Ein echter Gemini-Roundtrip und die Supabase-Deno-Bereitstellung müssen nach der Aktivierung geprüft werden.

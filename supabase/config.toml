@@ -1,0 +1,6 @@
+project_id = "wcu-wiki"
+
+[functions.wiki-assistant]
+# The handler verifies every bearer token via Supabase Auth and enforces the
+# exact Google admin before any paid API call. Supports modern signing keys.
+verify_jwt = false

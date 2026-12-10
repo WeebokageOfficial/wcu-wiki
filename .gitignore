@@ -1,2 +1,9 @@
 __pycache__/
 *.py[cod]
+
+# Local secrets and Supabase CLI state
+.env
+.env.*
+!.env.example
+supabase/functions/.env
+supabase/.temp/

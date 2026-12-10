@@ -29,12 +29,13 @@ const WikiStore = (() => {
       if(data.length < 500) return entries;
     }
   }
-  async function save(client,entry,existing=false) {
-    const query = existing
+  async function save(client,entry,existing=false,expectedUpdatedAt=null) {
+    let query = existing
       ? client.from('wiki_entries').update(toRow(entry)).eq('slug',entry.slug)
       : client.from('wiki_entries').insert(toRow(entry));
+    if(existing&&expectedUpdatedAt)query=query.eq('updated_at',expectedUpdatedAt);
     const {data,error} = await query.select('*').single();
-    if(error) throw error;
+    if(error){if(expectedUpdatedAt&&error.code==='PGRST116')throw new Error('Der Artikel wurde inzwischen geändert. Bitte den aktuellen Stand neu laden.');throw error;}
     return fromRow(data);
   }
   async function remove(client,slug) {

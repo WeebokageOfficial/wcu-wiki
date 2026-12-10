@@ -45,6 +45,7 @@ async def main():
   migration=(ROOT/'supabase/schema.sql').read_text()
   await sql(migration)
   await sql(migration)  # Reruns must be safe.
+  await sql((ROOT/'supabase/assistant_settings.sql').read_text())
   result=await sql("select title from public.wiki_entries where slug='legacy-entry'")
   assert result[0]['rows'][0]['title']=='Legacy edited title'
   # All original seed entries also satisfy the database constraints.
@@ -73,7 +74,16 @@ async def main():
    if role=='anon':await denied("delete from wiki_entries where slug='legacy-entry'")
    else:assert (await sql("delete from wiki_entries where slug='legacy-entry' returning slug"))[0]['rows']==[]
    await denied("insert into storage.objects(bucket_id,name) values('wcu-images','character/forbidden.png')")
+   assert len((await sql('select * from wiki_assistant_settings'))[0]['rows'])==2
+   await denied("insert into storage.objects(bucket_id,name) values('wcu-assistant-sprites','miku/sprite.png')")
+   if role=='anon':await denied("update wiki_assistant_settings set sprite_url='https://evil.example/x.png'")
+   else:assert (await sql("update wiki_assistant_settings set sprite_url='https://evil.example/x.png' returning character"))[0]['rows']==[]
   await identity('authenticated','weegepie420@gmail.com')
+  await sql("update wiki_assistant_settings set sprite_url='https://images.example/miku.png' where character='miku'")
+  await sql("insert into storage.objects(bucket_id,name) values('wcu-assistant-sprites','miku/sprite.png')")
+  await sql("update storage.objects set name='teto/sprite.webp' where bucket_id='wcu-assistant-sprites'")
+  await denied("insert into storage.objects(bucket_id,name) values('wcu-assistant-sprites','rohan/sprite.png')")
+  await denied("insert into storage.objects(bucket_id,name) values('wcu-assistant-sprites','miku/evil.svg')")
   await sql("insert into wiki_entries(slug,title,category) values('admin-entry','Admin','term')")
   await sql("update wiki_entries set title='Admin edited' where slug='admin-entry'")
   await sql("insert into storage.objects(bucket_id,name) values('wcu-images','character/admin-entry.png')")
@@ -84,6 +94,8 @@ async def main():
   assert len((await sql("select * from storage.objects where bucket_id='wcu-images'"))[0]['rows'])==1
   assert (await sql("update storage.objects set name='term/hacked.png' where bucket_id='wcu-images' returning name"))[0]['rows']==[]
   assert (await sql("delete from storage.objects where bucket_id='wcu-images' returning name"))[0]['rows']==[]
+  assert (await sql("update storage.objects set name='miku/sprite.gif' where bucket_id='wcu-assistant-sprites' returning name"))[0]['rows']==[]
+  assert (await sql("delete from storage.objects where bucket_id='wcu-assistant-sprites' returning name"))[0]['rows']==[]
   await identity('anon')
   assert len((await sql("select * from storage.objects where bucket_id='wcu-images'"))[0]['rows'])==1
   await identity('authenticated','weegepie420@gmail.com')
