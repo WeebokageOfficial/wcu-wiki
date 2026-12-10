@@ -165,15 +165,17 @@ function safeImageRaw(url){try{const u=new URL(url);return u.protocol==='https:'
 let assistantModule=null;
 async function openAIEditor(entry=null,general=false,button=null){
  if(!isAdmin||!db)return;
+ let loading=true;
  try{
   assistantModule=await import('./ai-editor.js');
+  loading=false;
   if(!isAdmin)return;
   $('#account-dialog').close();$('#manager-dialog').close();
   assistantModule.openAssistant({client:db,entry,general,character:button?.dataset.companion||assistantCharacter(),sprites:assistantSprites,origin:button?.getBoundingClientRect(),canEdit:()=>isAdmin,getEntry:slug=>pages.find(p=>p.slug===slug),
    defaults:{category:managerFilters.category==='all'?null:managerFilters.category,stories:managerFilters.story==='all'?[]:[managerFilters.story]},
    save:(draft,existing,version)=>WikiStore.save(db,draft,existing,version),
    onSave:saved=>{updateEntry(saved);location.hash='/wiki/'+saved.slug}});
- }catch(error){notify('Der KI-Editor konnte nicht geöffnet werden. Bitte die Seite neu laden.')}
+ }catch(error){console.error('WCU editor:',error);notify(loading?'Die Editor-Dateien konnten nicht geladen werden. Bitte die aktuelle Website bereitstellen und mit Strg+F5 neu laden.':'Der Editor konnte nicht gestartet werden. Bitte mit Strg+F5 neu laden.')}
 }
 function openEditor(page){
  if(!isAdmin||!db)return;$('#account-dialog').close();clearPendingImage();const form=$('#editor');form.reset();$('#editor-title').textContent=page?'Artikel bearbeiten':'Neuer Wiki-Artikel';

@@ -130,7 +130,7 @@ TXT-/Markdown-Anhänge: höchstens fünf Dateien, zusammen 80.000 Zeichen. Für 
    supabase functions deploy wiki-assistant --project-ref rdngnlxqphidchfhhgrb --no-verify-jwt
    ```
 
-4. Aktualisierte Website-Dateien veröffentlichen, einschließlich `ai-editor.js` und `supabase/functions/_shared/draft-schema.js`. Mit `weegepie420@gmail.com` per Google anmelden, Schreibzimmer öffnen, Sprites hochladen und einen Entwurf testen.
+4. Aktualisierte Website-Dateien veröffentlichen, einschließlich `ai-editor.js` und `supabase/functions/shared/draft-schema.js`. Mit `weegepie420@gmail.com` per Google anmelden, Schreibzimmer öffnen, Sprites hochladen und einen Entwurf testen.
 
 Die Funktion verwendet die [Gemini GenerateContent API](https://ai.google.dev/api/generate-content) mit [strukturierten JSON-Ausgaben](https://ai.google.dev/gemini-api/docs/structured-output), standardmäßig `gemini-3.5-flash-lite`, maximal 16.000 Ausgabe-Tokens je Modellaufruf. Ein anderes geeignetes Modell über **`GEMINI_MODEL`** einstellen. Allgemeine neue Gespräche benötigen einen zusätzlichen Modellaufruf zur Artikelauswahl. Der Browser erhält den Gemini-Schlüssel nie. Es werden keine OpenAI-Aufrufe mehr verwendet.
 
@@ -151,3 +151,7 @@ WCU_TEST_URL=http://localhost:8091 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/w
 ```
 
 Die Tests simulieren Supabase Auth, Datenbank, Storage und Gemini. Ein echter Gemini-Roundtrip und die Supabase-Deno-Bereitstellung müssen nach der Aktivierung geprüft werden.
+
+### Editor lädt nicht / GitHub Pages
+
+`ai-editor.js` importiert `supabase/functions/shared/draft-schema.js`. Beide Dateien müssen öffentlich als JavaScript erreichbar sein. Der Ordner heißt bewusst `shared` ohne führenden Unterstrich, damit GitHub Pages ihn auch bei Jekyll-Verarbeitung ausliefert. Die Datei `.nojekyll` im Website-Stamm deaktiviert zusätzlich die Jekyll-Verarbeitung. Bei einem älteren Deployment, das noch `_shared` importiert, die aktualisierten Dateien veröffentlichen und mit Strg+F5 neu laden. Ein 404 beim Modulimport verhindert bereits das Öffnen des Editors; ein fehlendes Gemini-Secret betrifft erst das Senden einer Nachricht.

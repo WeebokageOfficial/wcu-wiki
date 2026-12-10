@@ -1,4 +1,4 @@
-import { DRAFT_SCHEMA, validateDraft, STORY_IDS } from '../_shared/draft-schema.js';
+import { DRAFT_SCHEMA, validateDraft, STORY_IDS } from '../shared/draft-schema.js';
 
 const ADMIN_EMAIL='weegepie420@gmail.com';
 const INSTRUCTIONS=`You are the editorial assistant for the Weebokage Connected Universe wiki.

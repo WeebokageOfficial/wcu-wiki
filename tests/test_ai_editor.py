@@ -97,7 +97,7 @@ async def test_handler(browser):
  page=await browser.new_page();await page.goto(BASE+'/tests/')
  results=await page.evaluate("""async()=>{
  const {createHandler}=await import('/supabase/functions/wiki-assistant/handler.js');
- const {STORY_IDS}=await import('/supabase/functions/_shared/draft-schema.js');
+ const {STORY_IDS}=await import('/supabase/functions/shared/draft-schema.js');
  const assert=(test,label)=>{if(!test)throw new Error(label)};
  const row={slug:'rohan-nakamura',title:'Rohan',subtitle:'Traveller',category:'character',stories:['curse-of-isekai'],universe_code:'Prime',aliases:[],summary:'Before',infobox:{Status:'Alive'},sections:[{heading:'History',content:'Before'}],image_url:'https://images.example/current.png',updated_at:'version-1'};
  const draft={slug:row.slug,title:'Rohan',subtitle:'Traveller',category:'character',stories:row.stories,universeCode:'Prime',aliases:[],summary:'Revised',infobox:[{key:'Status',value:'Alive'}],sections:[{heading:'History',content:'Revised'}]};
@@ -154,9 +154,19 @@ async def test_handler(browser):
  print(results)
  await page.close()
 
+async def test_missing_module(browser):
+ ctx,page,errors,_=await setup(browser,API(ADMIN))
+ await ctx.route('**/supabase/functions/shared/draft-schema.js',lambda route:route.fulfill(status=404,content_type='text/html',body='Missing deployment file'))
+ await page.goto(BASE+'/#/wiki/rohan-nakamura',wait_until='networkidle')
+ await page.locator('[data-ai-edit]').click()
+ await expect(page.locator('#toast')).to_contain_text('Editor-Dateien konnten nicht geladen werden')
+ await expect(page.locator('#ai-dialog')).to_have_count(0)
+ assert not errors,errors
+ await ctx.close()
+
 async def main():
  async with async_playwright() as p:
   browser=await p.chromium.launch(executable_path=BROWSER,args=['--no-sandbox'])
-  await test_handler(browser);await test_ui(browser);await browser.close()
+  await test_handler(browser);await test_ui(browser);await test_missing_module(browser);await browser.close()
  print('PASS: AI chat, follow-up, attachments, before/draft preview, escaped output, explicit publication, image preservation, undo, stale edit protection, creation, mobile, signout, public access.')
 if __name__=='__main__':asyncio.run(main())

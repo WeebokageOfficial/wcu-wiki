@@ -1,4 +1,4 @@
-import { validateDraft, diffDraft } from './supabase/functions/_shared/draft-schema.js';
+import { validateDraft, diffDraft } from './supabase/functions/shared/draft-schema.js';
 
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
