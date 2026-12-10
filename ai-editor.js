@@ -4,7 +4,7 @@ const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clone=value=>value?JSON.parse(JSON.stringify(value)):null;
 const sessions=new Map();
-let active=null,options=null,dialog=null;
+let active=null,options=null,dialog=null,stopEntrance=null;
 const greetings={miku:['Hey! Welche Geschichte bringen wir heute zum Klingen? ♪','Eine neue Idee? Ich bin ganz Ohr! Lass uns daraus ein schönes Kapitel machen.','Bereit für die nächste Strophe deiner Welt? Erzähl mir alles!'],teto:['Na los, her mit deinen Ideen! Dieses Kapitel schreibt sich nicht von allein.','Du bringst die Lore, ich bringe den Schwung. Deal?','Ein neuer Plot-Twist? Hah, jetzt wird’s interessant!']};
 function companionStage(){
  const character=options.character==='teto'?'teto':'miku',name=character==='miku'?'Miku':'Teto';
@@ -22,6 +22,7 @@ function createDialog(){
  <form id="ai-form"><label for="ai-instruction">Was möchtest du ändern?</label><textarea id="ai-instruction" rows="4" maxlength="20000" required placeholder="Zum Beispiel: Ergänze Graces Hintergrundgeschichte. Hier sind die neuen Details …"></textarea><div id="ai-attachments"></div><div class="ai-compose-actions"><label class="text-button ai-file-label">+ Textdatei anhängen<input id="ai-files" type="file" accept=".txt,.md,text/plain,text/markdown" multiple class="sr-only"></label><button class="primary-button" id="ai-send" type="submit">Senden ↗</button></div><p class="muted small ai-hint">Beschreibe die Änderung oder füge neue Informationen ein. TXT- und Markdown-Dateien kannst du anhängen.</p></form><p id="ai-status" role="status" aria-live="polite"></p>
  </section><section class="ai-review" aria-label="Artikelvorschau"><div class="ai-review-head"><h3>Dein Artikel</h3><div class="ai-preview-tabs" role="group" aria-label="Vorschau wählen"><button type="button" data-ai-version="draft" aria-pressed="true">Entwurf</button><button type="button" data-ai-version="before" aria-pressed="false">Bisher</button></div></div><div id="ai-changes"></div><div id="ai-preview"></div><div class="ai-publish-actions"><button class="primary-button" id="ai-publish" disabled>Änderungen veröffentlichen ↗</button><button class="text-button" id="ai-undo" hidden>Letzte Änderung zurücknehmen</button></div><p class="muted small">Gespeichert wird erst, wenn du veröffentlichst. Vorher kannst du den Entwurf im Gespräch weiter ändern.</p></section></div><div class="ai-bottom"><button class="text-button" id="ai-reset">Neues Gespräch</button><span class="muted small">Dein Gespräch bleibt während dieses Besuchs in diesem Tab erhalten.</span></div>`;
  document.body.append(dialog);
+ dialog.addEventListener('close',()=>{stopEntrance?.();stopEntrance=null});
  dialog.querySelector('[data-ai-close]').addEventListener('click',()=>dialog.close());
  dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close()}});
  $('#ai-form').addEventListener('submit',sendMessage);
@@ -46,10 +47,46 @@ export function openAssistant(nextOptions){
  const key=options.general?'__general__':sessionKey(options.entry);
  active=sessions.get(key)||newSession(options.entry,options.defaults);sessions.set(key,active);
  render();$('#ai-companion').innerHTML=companionStage();if(!dialog.open)dialog.showModal();
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const origin=options.origin,rect=dialog.getBoundingClientRect();dialog.animate([{opacity:0,transform:`translate(${origin?origin.left+origin.width/2-rect.left-rect.width/2:0}px, ${origin?origin.top-rect.top:24}px) scale(.8)`},{opacity:1,transform:'translate(0,0) scale(1)'}],{duration:420,easing:'cubic-bezier(.16,1,.3,1)'});}
- $('#ai-instruction').focus();
+ dialog.scrollTop=0;
+ $('#ai-instruction').focus({preventScroll:true});
+ animateCompanionEntrance();
+}
+function animateCompanionEntrance(){
+ stopEntrance?.();
+ const stage=$('#ai-companion .companion-stage'),target=stage.querySelector('.companion-sprite'),source=options.sourceSprite;
+ const animations=[];let flight=null,cancelled=false;
+ const cleanup=()=>{cancelled=true;for(const animation of animations)animation.cancel();flight?.remove();stage.classList.remove('is-jumping');source?.classList.remove('companion-away')};
+ stopEntrance=cleanup;
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ animations.push(dialog.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'}));
+ const destination=target.getBoundingClientRect(),origin=options.spriteOrigin;
+ // A manual popover lives above the modal's top layer, so the leap is never clipped by its scroll area.
+ if(!origin?.width||!origin?.height||!HTMLElement.prototype.showPopover){
+  const jump=target.animate([{transform:'translateY(90px) scale(.8)',opacity:0},{transform:'translateY(-28px) scale(1.04)',opacity:1,offset:.65},{transform:'none',opacity:1}],{duration:650,easing:'ease-out'});
+  animations.push(jump);return;
+ }
+ flight=target.cloneNode(true);flight.className='companion-sprite companion-flight';flight.setAttribute('popover','manual');flight.setAttribute('aria-hidden','true');flight.dataset.character=options.character;
+ Object.assign(flight.style,{left:destination.left+'px',top:destination.top+'px',width:destination.width+'px',height:destination.height+'px'});
+ dialog.append(flight);flight.showPopover();stage.classList.add('is-jumping');source?.classList.add('companion-away');
+ const dx=origin.left+origin.width/2-destination.left-destination.width/2,dy=origin.bottom-destination.bottom;
+ const sx=origin.width/destination.width,sy=origin.height/destination.height;
+ const apex=Math.max(16-destination.top,Math.min(dy,0)-110),direction=dx<0?-1:1;
+ const jump=flight.animate([
+  {transform:`translate(${dx}px,${dy}px) scale(${sx},${sy}) rotate(0deg)`,offset:0},
+  {transform:`translate(${dx}px,${dy+8}px) scale(${sx*1.08},${sy*.9}) rotate(${-direction*4}deg)`,offset:.09},
+  {transform:`translate(${dx*.48}px,${apex}px) scale(1.06) rotate(${direction*9}deg)`,offset:.5},
+  {transform:'translate(0,-18px) scale(1.02) rotate(-2deg)',offset:.85},
+  {transform:'translate(0,0) scale(1) rotate(0deg)',offset:1}
+ ],{duration:760,easing:'cubic-bezier(.3,0,.35,1)',fill:'forwards'});
+ animations.push(jump);
+ jump.finished.then(()=>{
+  if(cancelled)return;
+  flight.remove();stage.classList.remove('is-jumping');
+  animations.push(target.animate([{transform:'scale(1.08,.88)'},{transform:'translateY(-4px) scale(.98,1.03)',offset:.65},{transform:'none'}],{duration:280,easing:'ease-out'}));
+ }).catch(()=>{});
 }
 export function closeAssistant(){
+ stopEntrance?.();stopEntrance=null;
  // Discard all admin conversation data on sign-out, including late responses.
  for(const session of sessions.values())session.requestId++;
  sessions.clear();active=null;options=null;dialog?.close();

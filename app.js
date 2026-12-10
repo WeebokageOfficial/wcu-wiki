@@ -197,13 +197,15 @@ function safeImageRaw(url){try{const u=new URL(url);return u.protocol==='https:'
 let assistantModule=null;
 async function openAIEditor(entry=null,general=false,button=null){
  if(!isAdmin||!db)return;
+ // Measure before closing the manager drawer or waiting for the module to load.
+ const origin=button?.getBoundingClientRect(),sourceSprite=button?.closest('.companion-control')?.querySelector('.companion-idle-sprite'),spriteOrigin=sourceSprite?.getBoundingClientRect();
  let loading=true;
  try{
   assistantModule=await import('./ai-editor.js');
   loading=false;
   if(!isAdmin)return;
   $('#account-dialog').close();$('#manager-dialog').close();
-  assistantModule.openAssistant({client:db,entry,general,character:button?.dataset.companion||assistantCharacter(),sprites:assistantSprites,greeting:button?.closest('.companion-control')?.querySelector('[data-greeting]')?.textContent,origin:button?.getBoundingClientRect(),canEdit:()=>isAdmin,getEntry:slug=>pages.find(p=>p.slug===slug),
+  assistantModule.openAssistant({client:db,entry,general,character:button?.dataset.companion||assistantCharacter(),sprites:assistantSprites,greeting:button?.closest('.companion-control')?.querySelector('[data-greeting]')?.textContent,origin,spriteOrigin,sourceSprite,canEdit:()=>isAdmin,getEntry:slug=>pages.find(p=>p.slug===slug),
    defaults:{category:managerFilters.category==='all'?null:managerFilters.category,stories:managerFilters.story==='all'?[]:[managerFilters.story]},
    save:(draft,existing,version)=>WikiStore.save(db,draft,existing,version),
    onSave:saved=>{updateEntry(saved);location.hash='/wiki/'+saved.slug}});

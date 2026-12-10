@@ -49,8 +49,18 @@ async def main():
   await page.emulate_media(reduced_motion='no-preference')
   assert await page.locator('.companion-control:has([data-ai-general]) .companion-idle-sprite').evaluate('(el)=>getComputedStyle(el).animationName')=='idle-sprite-in'
   await page.locator('[data-ai-general]').click()
-  assert await page.locator('.companion-sprite').evaluate('(el)=>getComputedStyle(el).animationName')=='companion-arrive'
+  await expect(page.locator('.companion-flight')).to_be_visible()
+  assert await page.locator('.companion-flight').evaluate('(el)=>el.matches(":popover-open")')
+  await expect(page.locator('.companion-control:has([data-ai-general]) .companion-idle-sprite')).to_have_class('companion-idle-sprite companion-away')
+  await expect(page.locator('.companion-flight')).to_have_count(0,timeout=4000)
+  assert await page.locator('.companion-stage .companion-sprite>span').evaluate('(el)=>getComputedStyle(el).animationName')=='companion-breathe'
   await page.locator('[data-ai-close]').click()
+  await expect(page.locator('.companion-away')).to_have_count(0)
+  # Closing halfway through the leap must remove its top-layer overlay and restore the page sprite.
+  await page.locator('[data-ai-general]').click()
+  await expect(page.locator('.companion-flight')).to_be_visible()
+  await page.locator('[data-ai-close]').click()
+  await expect(page.locator('.companion-flight, .companion-away')).to_have_count(0)
   await page.emulate_media(reduced_motion='reduce')
   await page.locator('[data-sprite-upload="teto"]').set_input_files({'name':'teto.png','mimeType':'image/png','buffer':IMAGE})
   await expect(page.locator('.sprite-card[data-character="teto"] img')).to_be_visible()
