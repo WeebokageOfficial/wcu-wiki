@@ -35,22 +35,22 @@ const WikiStore = (() => {
       : client.from('wiki_entries').insert(toRow(entry));
     if(existing&&expectedUpdatedAt)query=query.eq('updated_at',expectedUpdatedAt);
     const {data,error} = await query.select('*').single();
-    if(error){if(expectedUpdatedAt&&error.code==='PGRST116')throw new Error('Der Artikel wurde inzwischen geändert. Bitte den aktuellen Stand neu laden.');throw error;}
+    if(error){if(expectedUpdatedAt&&error.code==='PGRST116')throw new Error(I18n.t('Der Artikel wurde inzwischen geändert. Bitte den aktuellen Stand neu laden.'));throw error;}
     return fromRow(data);
   }
   async function remove(client,slug) {
     const {data,error} = await client.from('wiki_entries').delete().eq('slug',slug).select('slug');
     if(error) throw error;
-    if(!data.length) throw new Error('Artikel wurde nicht gelöscht. Bitte Anmeldung und Rechte prüfen.');
+    if(!data.length) throw new Error(I18n.t('Artikel wurde nicht gelöscht. Bitte Anmeldung und Rechte prüfen.'));
   }
   function validateImage(file) {
-    if(!file || !MIME_EXTENSIONS[file.type]) throw new Error('Bitte JPEG, PNG, WebP, GIF oder AVIF wählen.');
-    if(file.size===0 || file.size>MAX_IMAGE_BYTES) throw new Error('Das Bild muss zwischen 1 Byte und 6 MB groß sein.');
+    if(!file || !MIME_EXTENSIONS[file.type]) throw new Error(I18n.t('Bitte JPEG, PNG, WebP, GIF oder AVIF wählen.'));
+    if(file.size===0 || file.size>MAX_IMAGE_BYTES) throw new Error(I18n.t('Das Bild muss zwischen 1 Byte und 6 MB groß sein.'));
     return MIME_EXTENSIONS[file.type];
   }
   async function upload(client,entry,file) {
     const extension=validateImage(file);
-    if(!/^(character|location|lore|term)$/.test(entry.category) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(entry.slug)) throw new Error('Bitte zuerst einen gültigen Artikel speichern.');
+    if(!/^(character|location|lore|term)$/.test(entry.category) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(entry.slug)) throw new Error(I18n.t('Bitte zuerst einen gültigen Artikel speichern.'));
     const path=`${entry.category}/${entry.slug}.${extension}`;
     const bucket=client.storage.from(BUCKET);
     const {error}=await bucket.upload(path,file,{upsert:true,contentType:file.type,cacheControl:'0'});
@@ -59,7 +59,7 @@ const WikiStore = (() => {
     const image=publicUrl+'?v='+crypto.randomUUID();
     // Update only the image: uploading must not overwrite unsaved or concurrent text edits.
     const result=await client.from('wiki_entries').update({image_url:image}).eq('slug',entry.slug).select('*').single();
-    if(result.error) throw new Error('Bild hochgeladen, aber Bildadresse nicht gespeichert: '+result.error.message);
+    if(result.error) throw new Error(I18n.t('Bild hochgeladen, aber Bildadresse nicht gespeichert: ')+result.error.message);
     return fromRow(result.data);
   }
   async function seed(client) {

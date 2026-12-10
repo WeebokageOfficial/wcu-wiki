@@ -66,8 +66,9 @@ class API:
    return await respond(data[0]) if len(data)==1 else await respond({'message':'Expected one row'},406)
   await respond(data)
 
-async def setup(browser,api):
+async def setup(browser,api,language="de"):
  ctx=await browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce')
+ if language is not None:await ctx.add_init_script('localStorage.setItem("wcu-language",'+json.dumps(language)+');')
  if api.session:await ctx.add_init_script('localStorage.setItem("sb-rdngnlxqphidchfhhgrb-auth-token",'+json.dumps(json.dumps(api.session))+');')
  await ctx.route(PROJECT+'/**',api.handle)
  page=await ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))

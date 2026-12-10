@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de" data-theme="rohan">
+<html lang="en" data-theme="rohan">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#070b14"><meta name="description" content="Das Archiv des Weebokage Connected Universe. Charaktere, Geschichten und verbundene Realitäten entdecken.">
@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<script src="config.js" defer></script><script src="stories.js" defer></script><script src="store.js" defer></script><script src="app.js" defer></script>
+<script src="config.js" defer></script><script src="i18n.js" defer></script><script src="stories.js" defer></script><script src="store.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#content">Zum Inhalt</a>
@@ -21,7 +21,7 @@
 <div class="sidebar-bottom"><span class="archive-mark">W / U</span><p>Jede Realität hat eine Geschichte.<br>Hier sind sie verbunden.</p><span class="small">WEEBOKAGE ARCHIVE · VOL. 01</span></div>
 </aside>
 <div class="shell">
-<header class="topbar"><button class="mobile-menu icon-button" id="menu" aria-label="Navigation öffnen" aria-expanded="false">☰</button><div class="breadcrumb" id="breadcrumb">Archiv <span>/</span> Übersicht</div><div class="header-actions"><button class="search-trigger" id="search-open">⌕ <span>Archiv durchsuchen</span><kbd>/</kbd></button><button id="login" class="login">Admin Login <span>↗</span></button></div></header>
+<header class="topbar"><button class="mobile-menu icon-button" id="menu" aria-label="Navigation öffnen" aria-expanded="false">☰</button><div class="breadcrumb" id="breadcrumb">Archiv <span>/</span> Übersicht</div><div class="header-actions"><label class="language-picker" data-language-picker><span class="sr-only">Language</span><select data-language-select aria-label="Language"><option value="en">English</option><option value="de">Deutsch</option><option value="id">Bahasa Indonesia</option></select></label><button class="search-trigger" id="search-open">⌕ <span>Archiv durchsuchen</span><kbd>/</kbd></button><button id="login" class="login">Admin Login <span>↗</span></button></div></header>
 <div id="archive-status" role="status" aria-live="polite"></div>
 <main id="content" tabindex="-1"></main>
 <footer><span>WCU <span class="muted">/ Weebokage Connected Universe</span></span><span>Geschichten, die Welten verbinden. <span class="footer-dot">●</span></span></footer>

@@ -155,3 +155,15 @@ Die Tests simulieren Supabase Auth, Datenbank, Storage und Gemini. Ein echter Ge
 ### Editor lädt nicht / GitHub Pages
 
 `ai-editor.js` importiert `supabase/functions/shared/draft-schema.js`. Beide Dateien müssen öffentlich als JavaScript erreichbar sein. Der Ordner heißt bewusst `shared` ohne führenden Unterstrich, damit GitHub Pages ihn auch bei Jekyll-Verarbeitung ausliefert. Die Datei `.nojekyll` im Website-Stamm deaktiviert zusätzlich die Jekyll-Verarbeitung. Bei einem älteren Deployment, das noch `_shared` importiert, die aktualisierten Dateien veröffentlichen und mit Strg+F5 neu laden. Ein 404 beim Modulimport verhindert bereits das Öffnen des Editors; ein fehlendes Gemini-Secret betrifft erst das Senden einer Nachricht.
+
+## Interface languages
+
+The header language selector offers **English** (default), **Deutsch**, and **Bahasa Indonesia**. The choice is saved locally as `wcu-language` and updates the document language, navigation, forms, editor controls, status messages, and accessible labels. `i18n.js` contains the UI catalogue; tagged UI templates translate literal copy while preserving interpolated article content, names, filenames, URLs, and user input. Language changes keep the current route, theme and unpublished chat draft. Existing article prose stays in its authored language; the assistant translates article prose only when explicitly requested.
+
+Gemini receives `language: en | de | id` for conversations and greetings. Greetings are cached once per character, language, and page visit, with localized fallback lines when the API is unavailable. Publish `i18n.js` alongside the updated HTML/JS/CSS, and redeploy `wiki-assistant` to activate the language setting on Gemini requests. No database migration is needed.
+
+Language integration checks (mocked API, no paid requests):
+
+```sh
+WCU_TEST_URL=http://localhost:8091 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-test-venv/bin/python tests/test_i18n.py
+```

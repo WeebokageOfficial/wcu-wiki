@@ -81,3 +81,13 @@
 /* The portrait jumps from the page into the dialog, lands, then starts its idle loop. */
 .companion-stage .companion-sprite{animation:none}.companion-away{visibility:hidden}.companion-stage.is-jumping .companion-sprite,.companion-stage.is-jumping .companion-speech{visibility:hidden}.companion-stage.is-jumping .companion-sprite>*,.companion-stage.is-jumping .companion-speech{animation:none!important}
 .companion-flight[popover]{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;max-width:none;max-height:none;transform-origin:50% 100%;animation:none!important;visibility:visible;color:var(--text)}.companion-flight[popover]>*{animation:none!important;transition:none!important;scale:1!important;will-change:transform}.companion-flight[data-character=teto]>span{background:linear-gradient(145deg,#e7476133,#e7476109);color:#e74761;border-color:#e7476144}
+
+.language-picker{display:inline-flex;align-items:center;flex-shrink:0}.language-picker select{max-width:145px;border:1px solid var(--line);border-radius:6px;padding:7px 25px 7px 10px;background:var(--surface);color:var(--text);font-size:11px;cursor:pointer}.language-picker select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:800px){.header-actions{gap:10px}.language-picker select{width:105px;max-width:105px;padding:6px;font-size:10px}.topbar .breadcrumb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.topbar .login{padding-left:12px}}
+@media(max-width:480px){.topbar{gap:10px;padding:0 16px}.topbar .breadcrumb{display:none}.header-actions{margin-left:auto;gap:12px}.language-picker select{width:112px;max-width:112px}.topbar .login{font-size:10px}}
+@media(max-width:480px){.topbar{gap:8px}.header-actions{gap:8px}.language-picker select{width:102px;max-width:102px}.topbar .login{padding-left:8px}}
+.admin-assistant-panel>div{min-width:0}
+@media(max-width:480px){.admin-assistant-panel{padding:20px 16px}.admin-assistant-panel .companion-control{width:100%;gap:10px}.admin-assistant-panel .companion-idle{width:min(170px,calc(100% - 135px))}}
+
+/* Opening focus stays at the heading so the character's landing is visible. */
+#ai-dialog{scroll-behavior:auto;overflow-anchor:none}

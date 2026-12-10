@@ -136,6 +136,8 @@ async def test_handler(browser):
  result=await send({mode:'greeting',character:'miku',instruction:null,history:null});assert(result.status===200&&result.body.greetings.length===3,'Gemini greeting without article inputs');
  assert(!calls.some(c=>c.url.includes('/rest/'))&&providerBody.generationConfig.maxOutputTokens===2048,'greeting bounded and needs no article reads');
  result=await send({mode:'greeting',character:'rohan'});assert(result.status===400,'greeting character validation');
+ result=await send({language:'id'});assert(result.status===200&&providerBody.systemInstruction.parts[0].text.includes('in Indonesian'),'selected response language');
+ result=await send({language:'unsupported'});assert(result.status===400&&!calls.some(c=>c.url.includes('generativelanguage.googleapis.com')),'invalid language rejected before paid call');
  result=await send({},{});assert(result.status===401&&!calls.length,'missing token rejected');
  authStatus=401;result=await send();assert(result.status===401&&calls.length===1,'invalid token rejected before provider');authStatus=200;
  for(const email of ['other@gmail.com','weeegepie420@gmail.com','gradygadroen@gmail.com']){user.email=email;result=await send({email:'weegepie420@gmail.com'});assert(result.status===403&&calls.length===1,'exact admin enforced')}
