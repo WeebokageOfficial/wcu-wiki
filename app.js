@@ -83,7 +83,7 @@ function navigation(){
  $('#login').innerHTML=user?`${isAdmin?'Admin':I18n.t('Konto')} <span>↗</span>`:I18n.t('Admin Login <span>↗</span>');
 }
 function card(p,i){return `<a class="article-card reveal" style="--i:${Math.min(i,8)}" href="#/wiki/${encodeURIComponent(p.slug)}"><div class="article-meta"><span>${esc(categories[p.category]||p.category)}</span><span>↗</span></div><h3>${esc(p.title)}</h3><p>${esc(p.subtitle)}</p><div class="article-card-bottom"><span>${esc(p.universeCode)}</span><span>→</span></div></a>`}
-function storyCoverCode(story){return ({'curse-of-isekai':'2501','miku-reborn':'2157','belong-to-you':'2531','genocide-of-rohans':'666','spinoffs':'WCU','becoming-you':'SOUL','possessed-mind':'2514'})[story.id]||'WCU'}
+function storyCoverCode(story){return ({'curse-of-isekai':'2501','miku-reborn':'2157','belong-to-you':'2531','genocide-of-rohans':'666','spinoffs':'WCU','becoming-you':'SOUL','possessed-mind':'2514','the-usurper':'4020'})[story.id]||'WCU'}
 function renderHome(){
  const story=WCU_STORIES.find(s=>s.id===filters.story)||WCU_STORIES[0];
  const filtered=pages.filter(p=>(filters.category==='all'||p.category===filters.category)&&(filters.story==='all'||p.stories.includes(filters.story)));

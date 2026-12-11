@@ -1,5 +1,5 @@
 // Shared by the browser and the Edge Function; no secrets or provider credentials.
-export const STORY_IDS=['curse-of-isekai','miku-reborn','belong-to-you','genocide-of-rohans','spinoffs','becoming-you','possessed-mind'];
+export const STORY_IDS=['curse-of-isekai','miku-reborn','belong-to-you','genocide-of-rohans','spinoffs','becoming-you','possessed-mind','the-usurper'];
 const text={type:'string'};
 const object=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const DRAFT_SCHEMA=object({

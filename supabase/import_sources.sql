@@ -52,6 +52,10 @@ alter table public.wiki_entries enable row level security;
 revoke all on public.wiki_entries from anon, authenticated;
 grant select on public.wiki_entries to anon, authenticated;
 grant insert, update, delete on public.wiki_entries to authenticated;
+-- Server-side Google Docs sync: RLS bypass does not replace SQL grants.
+grant usage on schema public to service_role;
+grant select, insert, update on public.wiki_entries to service_role;
+
 
 drop policy if exists wiki_entries_read on public.wiki_entries;
 create policy wiki_entries_read on public.wiki_entries for select to anon, authenticated using (true);

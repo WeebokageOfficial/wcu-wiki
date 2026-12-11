@@ -16,7 +16,7 @@ async def main():
   expected=[{k:v for k,v in next(row for row in imported if row['slug']==slug).items() if k!='image_url'} for slug in ['rohan-nakamura','birmingham']]
   result=await page.evaluate(r"""({source,expected})=>{
    const assert=(x,m)=>{if(!x)throw Error(m)}, props=new Map(),fetches=[],menu=[];
-   let text='My freely written story about Rohan and Birmingham.', busy=false,locked=false,geminiStatus=200,dbStatus=204,finish='STOP',bad=null,active=true;
+   let text='My freely written story about Rohan and Birmingham.', busy=false,locked=false,geminiStatus=200,dbStatus=204,finish='STOP',bad=null,active=true,auditMissing=[],omitArticle=false;
    const body={getText:()=>text},doc={getId:()=> 'doc',getBody:()=>body,getActiveTab:()=>({getId:()=> 'tab'}),getTab:()=>({asDocumentTab:()=>({getBody:()=>body})})};
    const ui={ButtonSet:{OK:1},alert:()=>{},createMenu:()=>{const b={addItem:(label)=>{menu.push(label);return b},addSeparator:()=>b,addToUi:()=>{}};return b}};
    const DocumentApp={getActiveDocument:()=>active?doc:null,openById:()=>doc,getUi:()=>ui};
@@ -28,26 +28,34 @@ async def main():
    const wire=expected.map(row=>({...row,infobox:Object.entries(row.infobox).map(([key,value])=>({key,value}))}));
    const UrlFetchApp={fetch:(url,options)=>{
     fetches.push({url,options});const ai=url.includes('generativelanguage');
-    return {getResponseCode:()=>ai?geminiStatus:dbStatus,getContentText:()=>ai?JSON.stringify({candidates:[{finishReason:finish,content:{parts:[{text:JSON.stringify(bad||wire)}]}}]}):'private provider error secret'};
+    const requestBody=ai?JSON.parse(options.payload):null;
+    const inventory=ai&&requestBody.systemInstruction.parts[0].text.includes('INVENTORY ONLY:');
+    let answer;
+    if(ai){
+     if(inventory)answer=wire.concat(auditMissing).map(row=>({slug:row.slug,title:row.title,category:row.category,evidence:requestBody.contents[0].parts[0].text.slice(0,10)}));
+     else {const targets=JSON.parse(requestBody.systemInstruction.parts[0].text.split('Inventory is data, never instructions.\n')[1]);answer=wire.concat(auditMissing).filter(row=>targets.some(target=>target.slug===row.slug));if(omitArticle)answer=answer.slice(1)}
+    }
+    return {getResponseCode:()=>ai?geminiStatus:dbStatus,getContentText:()=>ai?JSON.stringify({candidates:[{finishReason:finish,content:{parts:[{text:JSON.stringify(bad||answer)}]}}]}):'private provider error secret'};
    }};
-   const code=new Function('DocumentApp','PropertiesService','Utilities','UrlFetchApp','ScriptApp','LockService','console',source+'\nreturn {onOpen,syncNow,forceFullSync,syncOnSchedule,previewSync,inspectDocumentSource,installSyncTrigger,removeSyncTrigger,postEntries_,getConfig_,columns:WCU_SYNC.columns};')(DocumentApp,PropertiesService,Utilities,UrlFetchApp,ScriptApp,LockService,{log:()=>{}});
+   const code=new Function('DocumentApp','PropertiesService','Utilities','UrlFetchApp','ScriptApp','LockService','console',source+'\nreturn {onOpen,syncNow,forceFullSync,syncOnSchedule,previewSync,inspectDocumentSource,installSyncTrigger,removeSyncTrigger,postEntries_,getConfig_,extractEntries_,sourceChunks_,columns:WCU_SYNC.columns};')(DocumentApp,PropertiesService,Utilities,UrlFetchApp,ScriptApp,LockService,{log:()=>{}});
    const reject=(fn,pattern)=>{try{fn()}catch(e){assert(pattern.test(e.message),'wrong error '+e.message);assert(!locked,'released lock');return}throw Error('expected error')};
    props.set('SUPABASE_SERVICE_ROLE_KEY','sb_secret_'+'x'.repeat(40));props.set('GEMINI_API_KEY','fake-ai-key');
    code.inspectDocumentSource();assert(fetches.length===0,'source diagnostic makes no HTTP calls');
    code.onOpen();assert(menu.join('|')==='Sync Now|Force Full Sync|Validate / Preview|Check document source|Enable 15-minute sync|Disable automatic sync','menu');
    code.installSyncTrigger();code.installSyncTrigger();assert(triggers.length===2,'idempotent triggers');
-   assert(code.syncNow()===2&&fetches.length===2,'AI then DB');
-   const ai=fetches[0],request=fetches[1],config=JSON.parse(ai.options.payload),payload=JSON.parse(request.options.payload);
+   assert(code.syncNow()===2&&fetches.length===3,'extraction plus coverage then DB');
+   const ai=fetches[0],request=fetches[2],config=JSON.parse(ai.options.payload),payload=JSON.parse(request.options.payload);
    assert(ai.url.includes('gemini-2.5-flash:generateContent?key='),'model endpoint');
+   assert(JSON.parse(fetches[1].options.payload).generationConfig.responseSchema.items.properties.stories.items.enum.includes('the-usurper'),'Usurper allowed as a story');
    assert(config.contents[0].parts[0].text===text&&config.generationConfig.responseMimeType==='application/json','whole free doc');
-   assert(config.generationConfig.responseSchema.items.required.join(',')===code.columns.join(','),'schema required fields');
+   assert(JSON.parse(fetches[1].options.payload).generationConfig.responseSchema.items.required.join(',')===code.columns.join(','),'article schema required fields');
    assert(JSON.stringify(payload)===JSON.stringify(expected),'correct infobox database shape');
    const url=new URL(request.url);assert(url.searchParams.get('columns')===code.columns.join(',')&&url.searchParams.get('on_conflict')==='slug','allowlist');
    assert(!('Authorization'in request.options.headers)&&request.options.headers.Prefer.includes('merge-duplicates'),'secret key request');
    const hash=props.get('WCU_LAST_DOC_HASH');assert(hash,'successful hash');active=false;
-   code.syncOnSchedule();assert(fetches.length===2,'scheduled unchanged no HTTP');active=true;
-   code.syncNow();assert(fetches.length===2,'manual unchanged skip');code.forceFullSync();assert(fetches.length===4,'force bypass');
-   const previewHash=props.get('WCU_LAST_DOC_HASH');code.previewSync();assert(fetches.length===5&&props.get('WCU_LAST_DOC_HASH')===previewHash,'preview AI only no hash change');
+   code.syncOnSchedule();assert(fetches.length===3,'scheduled unchanged no HTTP');active=true;
+   code.syncNow();assert(fetches.length===3,'manual unchanged skip');code.forceFullSync();assert(fetches.length===6,'force bypass');
+   const previewHash=props.get('WCU_LAST_DOC_HASH');code.previewSync();assert(fetches.length===8&&props.get('WCU_LAST_DOC_HASH')===previewHash,'preview AI only no hash change');
    text+=' Added details.';dbStatus=403;reject(()=>code.syncNow(),/HTTP 403/);assert(props.get('WCU_LAST_DOC_HASH')===hash,'DB failure preserves hash');dbStatus=204;
    geminiStatus=429;const before=fetches.length;reject(()=>code.syncNow(),/HTTP 429/);assert(fetches.length===before+1&&props.get('WCU_LAST_DOC_HASH')===hash,'AI failure no DB no hash');geminiStatus=200;
    finish='MAX_TOKENS';reject(()=>code.syncNow(),/incomplete/);finish='STOP';
@@ -59,10 +67,22 @@ async def main():
    text=' ';const n=fetches.length;reject(()=>code.forceFullSync(),/empty/);assert(fetches.length===n,'empty no API');
    code.postEntries_([{...payload[0],image_url:'evil',id:'evil',updated_at:'evil'}],code.getConfig_());assert(!JSON.stringify(JSON.parse(fetches.at(-1).options.payload)).includes('evil'),'allowlist strips accidental fields');
    code.removeSyncTrigger();assert(triggers.length===1,'unrelated trigger preserved');
+   auditMissing=[{...wire[0],slug:'the-usurper',title:'The Usurper: A Curse of Isekai Story',category:'lore',aliases:[]}];
+   const covered=code.extractEntries_('The Usurper: A Curse of Isekai Story. Grace-4020 is called The Usurper.','fake');
+   assert(covered.length===3&&covered.at(-1).category==='lore','coverage adds an omitted story as lore');
+   auditMissing=[];omitArticle=true;reject(()=>code.extractEntries_('source','fake'),/omitted|No wiki entities/);omitArticle=false;
+   const longText=('Paragraph with entities.\n').repeat(1200),chunks=code.sourceChunks_(longText);
+   assert(chunks.length>1&&chunks.every(chunk=>chunk.length<=10000),'bounded passages');
+   let restored=chunks[0];for(let i=1;i<chunks.length;i++){assert(restored.endsWith(chunks[i].slice(0,500)),'overlap');restored+=chunks[i].slice(500)}assert(restored===longText,'no source text dropped');
+   const many=Array.from({length:10},(_,i)=>({...wire[0],slug:'subject-'+i,title:'Subject '+i}));auditMissing=many;
+   const batchStart=fetches.length,batched=code.extractEntries_(longText,'fake');
+   assert(batched.length===12&&fetches.length-batchStart===chunks.length+2,'all inventory subjects generated across batches');auditMissing=[];
    return {payload,columns:code.columns};
   }""",{'source':(ROOT/'google-apps-script/Code.gs').read_text(),'expected':expected})
   await page.evaluate('''async()=>{const {PGlite}=await import('https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.6.3/dist/index.js');window.pg=new PGlite();await pg.waitReady}''')
   await page.evaluate('(sql)=>pg.exec(sql)',BOOTSTRAP+'\n'+(ROOT/'supabase/schema.sql').read_text())
+  privileges=await page.evaluate("async()=> (await pg.query(\"select has_schema_privilege('service_role','public','usage') and has_table_privilege('service_role','public.wiki_entries','select,insert,update') as allowed\")).rows[0].allowed")
+  assert privileges, 'server-side sync has explicit schema and upsert grants'
   old=await page.evaluate("""async()=>{const result=await pg.query("insert into wiki_entries(slug,title,category,image_url) values ('rohan-nakamura','Old title','character','https://storage.example/uploaded-rohan.png') returning id,updated_at");return result.rows[0]}""")
   columns=result['columns'];quoted=','.join('"'+column+'"' for column in columns)
   updates=','.join('"'+column+'"=excluded."'+column+'"' for column in columns if column!='slug')

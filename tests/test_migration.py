@@ -13,6 +13,7 @@ BROWSER = os.environ.get('WCU_BROWSER', '/opt/brave.com/brave/brave')
 ROOT = Path(__file__).resolve().parents[1]
 
 BOOTSTRAP = """
+create role service_role bypassrls;
 create role anon;
 create role authenticated;
 create schema auth;

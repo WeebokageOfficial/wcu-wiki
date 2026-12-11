@@ -56,5 +56,11 @@
         id: "possessed-mind", title: "Possessed Mind", code: "Variant-2514",
         status: "Alternate Branch", accent: "#f0abc9",
         desc: "A misdirected return portal brings Rohan and Ayato to Grace, Candice and their battle against Kagura."
+      },
+      {
+        id: "the-usurper", title: "The Usurper: A Curse of Isekai Story",
+        code: "Earth-4020 / Earth-0000", status: "Multiversal Infiltration",
+        accent: "#a78bfa",
+        desc: "Grace-4020 takes Grace-0000's place while Candice-0000 investigates her sister's changed behavior."
       }
     ];
