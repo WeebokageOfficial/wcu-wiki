@@ -167,3 +167,7 @@ Language integration checks (mocked API, no paid requests):
 ```sh
 WCU_TEST_URL=http://localhost:8091 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-test-venv/bin/python tests/test_i18n.py
 ```
+
+## Sync a master Google Doc
+
+The complete bound Google Apps Script is in [`google-apps-script/Code.gs`](google-apps-script/Code.gs), with the exact heading format in [`DOCUMENT_TEMPLATE.md`](google-apps-script/DOCUMENT_TEMPLATE.md) and [installation instructions](google-apps-script/README.md). It adds **WCU Wiki → Sync Now**, an optional 15-minute trigger, full-document validation and a text-only slug upsert that preserves uploaded images. Store the server-side Supabase key in Apps Script properties, never in the website or Doc text.
