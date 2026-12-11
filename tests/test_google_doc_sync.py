@@ -30,10 +30,11 @@ async def main():
     fetches.push({url,options});const ai=url.includes('generativelanguage');
     return {getResponseCode:()=>ai?geminiStatus:dbStatus,getContentText:()=>ai?JSON.stringify({candidates:[{finishReason:finish,content:{parts:[{text:JSON.stringify(bad||wire)}]}}]}):'private provider error secret'};
    }};
-   const code=new Function('DocumentApp','PropertiesService','Utilities','UrlFetchApp','ScriptApp','LockService','console',source+'\nreturn {onOpen,syncNow,forceFullSync,syncOnSchedule,previewSync,installSyncTrigger,removeSyncTrigger,postEntries_,getConfig_,columns:WCU_SYNC.columns};')(DocumentApp,PropertiesService,Utilities,UrlFetchApp,ScriptApp,LockService,{log:()=>{}});
+   const code=new Function('DocumentApp','PropertiesService','Utilities','UrlFetchApp','ScriptApp','LockService','console',source+'\nreturn {onOpen,syncNow,forceFullSync,syncOnSchedule,previewSync,inspectDocumentSource,installSyncTrigger,removeSyncTrigger,postEntries_,getConfig_,columns:WCU_SYNC.columns};')(DocumentApp,PropertiesService,Utilities,UrlFetchApp,ScriptApp,LockService,{log:()=>{}});
    const reject=(fn,pattern)=>{try{fn()}catch(e){assert(pattern.test(e.message),'wrong error '+e.message);assert(!locked,'released lock');return}throw Error('expected error')};
    props.set('SUPABASE_SERVICE_ROLE_KEY','sb_secret_'+'x'.repeat(40));props.set('GEMINI_API_KEY','fake-ai-key');
-   code.onOpen();assert(menu.join('|')==='Sync Now|Force Full Sync|Validate / Preview|Enable 15-minute sync|Disable automatic sync','menu');
+   code.inspectDocumentSource();assert(fetches.length===0,'source diagnostic makes no HTTP calls');
+   code.onOpen();assert(menu.join('|')==='Sync Now|Force Full Sync|Validate / Preview|Check document source|Enable 15-minute sync|Disable automatic sync','menu');
    code.installSyncTrigger();code.installSyncTrigger();assert(triggers.length===2,'idempotent triggers');
    assert(code.syncNow()===2&&fetches.length===2,'AI then DB');
    const ai=fetches[0],request=fetches[1],config=JSON.parse(ai.options.payload),payload=JSON.parse(request.options.payload);
@@ -51,7 +52,7 @@ async def main():
    geminiStatus=429;const before=fetches.length;reject(()=>code.syncNow(),/HTTP 429/);assert(fetches.length===before+1&&props.get('WCU_LAST_DOC_HASH')===hash,'AI failure no DB no hash');geminiStatus=200;
    finish='MAX_TOKENS';reject(()=>code.syncNow(),/incomplete/);finish='STOP';
    for(const rows of [[wire[0],wire[0]],[{...wire[0],image_url:'evil'}],[{...wire[0],category:'invalid'}],[]]){
-    bad=rows;const n=fetches.length;reject(()=>code.syncNow(),/validation|No wiki entities/);assert(fetches.length===n+1,'invalid response never DB');
+    bad=rows;const n=fetches.length;reject(()=>code.syncNow(),/validation|zero wiki entries/);assert(fetches.length===n+1,'invalid response never DB');
    }bad=null;
    assert(code.syncNow()===2&&props.get('WCU_LAST_DOC_HASH')!==hash,'failure retried on next run');
    busy=true;reject(()=>code.forceFullSync(),/Another sync/);busy=false;

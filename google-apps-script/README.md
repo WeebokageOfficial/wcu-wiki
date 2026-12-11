@@ -16,6 +16,7 @@ Write your master document freely. `Code.gs` reads the entire selected Google Do
 - **Sync Now:** syncs changed text; unchanged text is skipped.
 - **Force Full Sync:** re-extracts and upserts even when text is unchanged. Use after changing extraction instructions or repairing website text that should match the Doc.
 - **Validate / Preview:** calls Gemini and validates all entries, lists their slugs, but makes no Supabase request and changes no saved hash. A later sync extracts again; AI output can vary.
+- **Check document source:** shows the document/tab IDs, character count and first 500 characters locally in a dialog. Makes no API calls and does not log document text. Use this when Gemini returns zero entries; other tabs, linked documents and image text are not read.
 - **Enable 15-minute sync:** validates nonempty text and credentials locally, saves the tab binding, installs an approximately 15-minute trigger. It does not call either API immediately.
 - **Disable automatic sync:** removes only your scheduled WCU sync triggers. Manual sync and existing articles remain available.
 
