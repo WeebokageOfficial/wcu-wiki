@@ -1,104 +1,50 @@
-# WCU Master Google Doc sync
+# AI-powered WCU Master Doc sync
 
-`Code.gs` is a complete container-bound Google Apps Script, independent of the website's JavaScript. It was checked against `supabase/schema.sql`, the 102 source entries in `supabase/import_sources.sql`, and the frontend's article validation limits.
+Write your master document freely. `Code.gs` reads the entire selected Google Docs tab with `body.getText()`, asks Gemini to extract wiki entries, validates every entry, then sends one atomic text-only Supabase upsert. No headings, markers, metadata blocks or JSON arrays are required in your document.
 
-## Install once
+## Setup / upgrade
 
-1. Open the **master tab** of your WCU Master Google Doc. Choose **Extensions → Apps Script**, replace `Code.gs` with the full contents of this folder's `Code.gs`, and save. Use the V8 runtime (the current Apps Script default).
-2. In **Apps Script → Project Settings → Script properties**, add:
+1. In your master Google Doc, choose **Extensions → Apps Script**. Replace the entire old `Code.gs` with this folder's `Code.gs` and save.
+2. In **Project Settings → Script properties**, keep `SUPABASE_SERVICE_ROLE_KEY` and add **`GEMINI_API_KEY`** from Google AI Studio. `SUPABASE_URL` is optional; the default is `https://rdngnlxqphidchfhhgrb.supabase.co`.
+3. Keep secrets out of the Doc, website, repository and chat. The Supabase key must be a private service_role JWT or `sb_secret_...` server key, never the public publishable/anon key. Trusted editors of the bound document/script can access its properties. Server keys bypass RLS.
+4. Open your master tab and reload the Doc. Choose **WCU Wiki → Validate / Preview** to extract and validate without changing Supabase. This DOES call Gemini and uses its API quota. It lists proposed slugs; it is not a full article review screen.
+5. Choose **Sync Now** for the first live sync. Authorize the requested Google document and external-request permissions. No web-app deployment, Edge Function or new database migration is needed.
+6. Choose **Enable 15-minute sync** once from the intended master tab. This saves `WCU_DOCUMENT_ID` / `WCU_TAB_ID` and creates one trigger for your Google account. Existing triggers calling `syncOnSchedule` continue working after replacing the code. Enable again only to rebind the document/tab or replace your own duplicate triggers. Unrelated triggers remain intact.
 
-   | Property | Value |
-   | --- | --- |
-   | `SUPABASE_URL` | `https://rdngnlxqphidchfhhgrb.supabase.co` |
-   | `SUPABASE_SERVICE_ROLE_KEY` | Your private **service_role JWT** from Supabase; a current `sb_secret_...` server key also works. |
+## Menu behavior
 
-   Never use the website's `sb_publishable_...` key here. A legacy `service_role` JWT is sent in both `apikey` and `Authorization: Bearer …`; an `sb_secret_...` key goes in `apikey` only because it is not a JWT. No key belongs in the Doc text, website files or Git. These server keys bypass RLS; keep edit access to the bound Doc/script limited to trusted people, who can access its script properties.
-3. Format your intended master content according to `DOCUMENT_TEMPLATE.md`. It contains two real entries taken from the project's source import, rather than invented example lore. Replace/update those examples with your own complete entries before syncing; copying the examples verbatim will upsert their source-import text.
-4. Reload the Doc. **WCU Wiki → Validate / Preview** checks every article without contacting Supabase and lists the slugs that would be synced.
-5. Choose **WCU Wiki → Enable 15-minute sync** and authorize Google’s requested access. This records the current document ID and tab ID, validates the configuration/content, and installs one clock trigger for the installing account. Enable this once, using the account that should own scheduled runs. Only duplicate WCU sync triggers belonging to that account are replaced; unrelated triggers remain intact.
-6. Choose **WCU Wiki → Sync Now** for the first immediate sync. Afterward the clock trigger runs approximately every 15 minutes, including when the Doc is closed. **Disable automatic sync** removes your scheduled WCU trigger and leaves manual sync available.
+- **Sync Now:** syncs changed text; unchanged text is skipped.
+- **Force Full Sync:** re-extracts and upserts even when text is unchanged. Use after changing extraction instructions or repairing website text that should match the Doc.
+- **Validate / Preview:** calls Gemini and validates all entries, lists their slugs, but makes no Supabase request and changes no saved hash. A later sync extracts again; AI output can vary.
+- **Enable 15-minute sync:** validates nonempty text and credentials locally, saves the tab binding, installs an approximately 15-minute trigger. It does not call either API immediately.
+- **Disable automatic sync:** removes only your scheduled WCU sync triggers. Manual sync and existing articles remain available.
 
-No new Supabase migration, Edge Function, Google web-app deployment, or Gemini key is needed. The existing `wiki_entries` table and enabled Supabase Data API are required. The script does not read or write Storage.
+Scheduled runs open the saved document/tab even when the Doc is closed. Other tabs, comments and embedded image content are not read. Text in the entire selected tab is sent to Gemini; there is no excluded notes region anymore. Delete obsolete template examples/markers if you no longer want them treated as source material.
 
-## Exact document format
+## Writing freely
 
-Copy `DOCUMENT_TEMPLATE.md` into the Doc as ordinary text. Either:
+See `DOCUMENT_TEMPLATE.md` for optional writing guidance. Natural paragraphs, headings and lists are fine. State story names and distinguish people with similar names. Unknown story affiliations use an empty stories array, unknown universe codes use an empty string, and unsupported infobox facts are omitted. The model translates the article presentation into English without adding external facts.
 
-- Keep literal Markdown markers: `# Title` and `## Metadata`, etc.; or
-- Remove the markers and apply Google Docs **Heading 1** / **Heading 2** to those same lines.
+Supported story IDs: `curse-of-isekai`, `miku-reborn`, `belong-to-you`, `genocide-of-rohans`, `spinoffs`, `becoming-you`, `possessed-mind`. Categories: `lore`, `character`, `location`, `term`.
 
-The parser accepts both approaches, including matching native styles plus markers. Do not mix conflicting heading levels. Do not wrap the sync region in a Google Docs table/code-block building block. The contents must be normal document paragraphs (lists are also supported in summary/article prose).
+Gemini is instructed to merge the same entity across stories and extract stated aliases for automatic links. Semantic correctness and consistent naming remain AI limitations: validate important results in the wiki. Different canonical names can generate different slugs on later runs, leaving old entries behind. Existing entries are matched strictly by slug; there is no fuzzy identity reconciliation.
 
-Use exactly one **normal-text**, standalone `WCU_SYNC_BEGIN` line and one `WCU_SYNC_END` line. Only the text between them is synced. You may keep a document title, notes or unrelated prose outside them. Keep all wiki entries in the selected master tab; this implementation does not merge multiple tabs.
+## Data protection and failures
 
-Repeat this structure for every entry:
+The exact upsert allowlist is `slug,title,aliases,category,stories,universe_code,subtitle,infobox,summary,sections`. `image_url`, `id`, and `updated_at` are never submitted. A second allowlist immediately before POST protects against accidental additional fields. Existing cover images and UUIDs remain untouched; new entries use database defaults. The database stamps `updated_at` itself.
 
-```markdown
-# Article title
+The Doc is authoritative for article text. Website manual/AI text edits can be replaced at the next successful changed-document or forced sync. Missing entries are never deleted. All rows must validate before one bulk POST. Empty extraction, duplicate slugs, invalid fields, blocked/truncated Gemini output, non-2xx responses and network errors stop the sync. No partial chunk writes are performed. Requests over 4 MB are rejected; very large documents can also exceed Gemini output limits or Apps Script execution time. Shorten the master tab if extraction is consistently incomplete; text is never silently truncated.
 
-## Metadata
-slug: lowercase-hyphenated-slug
-aliases: ["Alias one", "Alias two"]
-category: character
-stories: ["curse-of-isekai"]
-universe_code: Prime / Home-Dimension
-subtitle: Short article description
+A script lock prevents overlapping preview/sync/trigger setup. MD5 of the exact document text is stored in `WCU_LAST_DOC_HASH` only after Supabase returns HTTP 200–299, together with the document/tab binding. Identical text from a different tab is not skipped. Failed requests and previews never advance this hash. Subsequent scheduled runs retry changed text. MD5 is used for change detection, not security. Formatting-only changes do not change `body.getText()`.
 
-## Infobox
-Status: Alive
-Occupation: Example occupation
+Success/failure status is recorded in `WCU_LAST_SYNC_AT`, `WCU_LAST_SYNC_COUNT`, `WCU_LAST_SYNC_ERROR`, and `WCU_LAST_SYNC_ERROR_AT`. Inspect **Apps Script → Executions** for scheduled failures. Provider bodies, document text and keys are not deliberately logged or included in errors. The model endpoint contains the API key as required, so keep script execution/request access restricted.
 
-## Summary
-One or more paragraphs summarizing the article.
+## Gemini API contract
 
-## Biography
-Article prose. Each additional Heading 2 becomes another section.
-```
+Uses the requested `gemini-2.5-flash:generateContent` endpoint, `systemInstruction`, `responseMimeType: application/json`, and `responseSchema`. The response is a strict array of article records. For the OpenAPI-style response schema, infobox dictionaries travel as `[{key,value}]` pairs, then are converted and validated as the exact JSON object required by `wiki_entries`. Only a completed `STOP` candidate is accepted. No automatic model fallback is used; API model availability/quota errors are reported without advancing the hash.
 
-Rules:
+References: [Gemini structured outputs](https://ai.google.dev/gemini-api/docs/structured-output), [Apps Script digest](https://developers.google.com/apps-script/reference/utilities/utilities#computedigestalgorithm,-value), [PostgREST upsert](https://docs.postgrest.org/en/stable/references/api/tables_views.html#upsert).
 
-- **Heading 1:** article title, at most 160 characters. Each new Heading 1 ends the previous entry.
-- **Required Heading 2 blocks:** `Metadata`, `Infobox`, `Summary`, once per entry. These reserved block names are case-insensitive. Keep the metadata block first. Do not translate their names or the metadata keys.
-- **Other Heading 2 blocks:** article sections, at least one, up to 60. Each needs a unique, nonempty heading (up to 200 characters) and nonempty content (up to 30,000 characters). Native Heading 3–6 and Title/Subtitle styles are rejected inside the sync region.
-- **Metadata:** all six keys are required, one `key: value` per paragraph/line. Keys are lowercase and case-sensitive. `aliases` and `stories` are one-line JSON arrays using straight double quotes. Use `aliases: []` for no aliases. `subtitle:` and `universe_code:` may be explicitly blank, which clears those fields. They allow 300 and 100 characters respectively. Aliases allow up to 50 nonempty, unique strings of at most 160 characters each.
-- **Slug:** at most 120 characters, lowercase letters/digits with single separating hyphens; keep it stable once an entry exists. Duplicate slugs abort the whole sync. Renaming a slug creates a new entry and leaves the old one in Supabase.
-- **Category:** exactly `character`, `location`, `lore`, or `term`.
-- **Stories:** one or more distinct IDs from `curse-of-isekai`, `miku-reborn`, `belong-to-you`, `genocide-of-rohans`, `spinoffs`, `becoming-you`, `possessed-mind`. Use IDs, not display titles.
-- **Infobox:** one `Label: Value` per paragraph/line. Labels can contain spaces. Only the first colon separates key/value, so values can contain URLs, times or other colons. Duplicate labels, empty values and unsafe object keys are rejected. Up to 50 properties, labels up to 120 characters and values up to 2,000. For no infobox properties, leave the block empty, retaining its heading.
-- **Summary:** nonempty plain text, up to 10,000 characters. Paragraphs in prose are joined with blank lines; list items become plain-text bullet lines. Rich formatting, embedded images, and hyperlinks' formatting are not uploaded. Text itself, including pasted URL text, remains.
-- Do not use Markdown `#` / `##` at the beginning of a prose line unless it is intentionally a structural heading. Unknown metadata keys (including `image_url`), unsupported elements in the sync region, invalid arrays and incomplete sections cause an error **before any HTTP request**.
-- Each complete article is limited to 120,000 JSON characters, matching the editor's limit. The complete request is capped at 4 MB to keep one atomic bulk POST instead of partially successful batches.
+## Verification
 
-A template cannot prevent all editing mistakes; this parser reports the offending paragraph/field and refuses to publish malformed documents.
-
-## What changes in Supabase
-
-The complete parsed document region is posted in **one transaction** to:
-
-```text
-https://rdngnlxqphidchfhhgrb.supabase.co/rest/v1/wiki_entries?on_conflict=slug&columns=slug,title,aliases,category,stories,universe_code,subtitle,infobox,summary,sections
-```
-
-With `Prefer: resolution=merge-duplicates,return=minimal`, matching slugs receive the Doc's complete text/metadata and new slugs are inserted. The body and column allowlist both exclude **`image_url`**, **`id`** and **`updated_at`**. Existing uploaded cover/portrait URLs are therefore untouched. New rows get the table's default empty image; the database trigger stamps `updated_at` automatically. Future/new columns are not reset by this script.
-
-This is **one-way, Doc-authoritative sync**, unlike the initial source import's conditional seed corrections. It replaces the listed fields on matching slugs on each successful run, including changes made through the Admin Manager/AI editor since the last run. Keep the master Doc up to date if you edit those fields elsewhere. Entries absent from the Doc are **not deleted**. No image bytes or Storage objects are touched.
-
-Overlapping executions in the same bound script are prevented with a script lock. HTTP failures are surfaced without logging secrets, headers, raw provider errors or article payloads. Script properties `WCU_LAST_SYNC_AT`, `WCU_LAST_SYNC_COUNT`, `WCU_LAST_SYNC_ERROR_AT` and `WCU_LAST_SYNC_ERROR` record the latest results. Scheduled errors are also visible in **Apps Script → Executions**. A failed/uncertain request can be repeated safely because the slug upsert is idempotent for the same document contents.
-
-## Verified references
-
-- [PostgREST upsert and explicit payload columns](https://docs.postgrest.org/en/stable/references/api/tables_views.html#upsert)
-- [Google Docs tabs and getBody behavior](https://developers.google.com/apps-script/guides/docs/tabs)
-- [Apps Script 15-minute clock triggers](https://developers.google.com/apps-script/reference/script/clock-trigger-builder#everyMinutes(Integer))
-- [Script properties](https://developers.google.com/apps-script/guides/properties)
-- [Supabase server-side API keys](https://supabase.com/docs/guides/api/api-keys)
-
-## Local verification
-
-Run a local HTTP server from the repository root, then:
-
-```sh
-WCU_TEST_URL=http://localhost:8091 WCU_BROWSER=/opt/brave.com/brave/brave /tmp/wcu-test-venv/bin/python tests/test_google_doc_sync.py
-```
-
-These tests evaluate the actual `Code.gs` in a JavaScript runtime with mocked Apps Script services and run its payload columns through PostgreSQL/PGlite. They do not use a real Google account, a live service key, or live Supabase writes. Real Google authorization and the first live sync still need to be verified in your bound Doc.
+`tests/test_google_doc_sync.py` executes the actual Code.gs with Google/Gemini service doubles in Chromium and verifies repeated upserts against the project's schema in PostgreSQL (PGlite). No live provider calls or private credentials are used.
